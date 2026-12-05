@@ -7,7 +7,10 @@ word, and fires every hour into the project coordinator (the Planner). A change 
 to the list of repositories or to a setting is a pull request to this file; the Planner then
 replaces the task's prompt with the merged text.
 
-Status, 2026-11-28: no scheduled task exists yet. #159 creates it.
+Status, 2026-12-05: no scheduled task exists yet. The dry run of #159 was four runs by hand
+(evidence in ADR 0013). The project coordinator could schedule only one-shot messages on
+2026-11-28, so the owner creates the hourly task in the claude.ai project, named
+"Auto-start check", with the text below as its prompt, when Conductor is switched to `live`.
 
 ## Instruction text
 
@@ -80,9 +83,10 @@ back, "could not be read", and the report says so.
 1. Put the records that are free to start, from all repositories together, in one order:
    highest priority first (`P0`, then `P1`, `P2`, `P3`), oldest first within a priority,
    `kind:security` first on a tie.
-2. Count the project's threads at work: Implementer threads started for a record and still
-   working. A thread that only waits for a review or a merge is not at work. A thread whose
-   state you cannot tell counts as at work.
+2. Count the threads at work from GitHub, over all covered repositories that are not `off`:
+   the open records labelled `status:ready` that have an assignee and no open pull request
+   that closes them. A record whose pull request is open only waits for a review or a merge
+   and is not at work. If a count cannot be read, it is two.
 3. With two at work, start nothing: the verdict of every free record is "waits, two threads
    at work".
 4. With one at work, the first record in the order whose allowed paths share nothing with
