@@ -23,29 +23,30 @@ against the record. A change is therefore only as tested as the tests its own re
 No repository keeps a list of the user-facing features it has. Nothing says what an old
 feature should still do after a new change, and nothing says what a release contains.
 
-Facts read on 2026-12-05, each from the default branch of the repository named:
+Facts read on 2026-12-05 from the default branch of each of the three application
+repositories #178 covers. They are private and this repository is public, so the facts are
+stated without their names, commits or deploy details; each repository's own record carries
+its own.
 
-| Repository | Preview or staging deploy | Read from |
-| --- | --- | --- |
-| Media-Studio | A staging deploy exists and the owner starts it by hand (`workflow_dispatch`); nothing deploys on a push or a merge. A preview deploy per pull request: none found | `.github/workflows/deploy-staging.yml` at `6d8e7853` |
-| murbeh | None. The page says "Deployment: none"; the web app and its API run locally | `AGENTS.md` and `README.md` at `00c569f` |
-| gachabot | None. No deploy workflow and no deploy configuration; the product runs on the owner's computer against an emulator, behind the live-input gate | `.github/workflows/` and the tree at `1bc8acd` |
+| Application repositories | Preview or staging deploy |
+| --- | --- |
+| One | A staging deploy exists and the owner starts it by hand; nothing deploys on a push or a merge. A preview deploy per pull request: none found |
+| Two | None: no deploy workflow and no deploy configuration; the product runs locally |
 
-Whether Media-Studio's staging is deployed from a pull request head before merge, or only
-from `main`, is `unknown` to this record: the workflow takes the owner's dispatch, and what
-he dispatches it on was not read.
+Whether that staging deploy is run from a pull request head before merge, or only from the
+integration branch, is `unknown` to this record.
 
 ## Decision
 
 The ten decisions of #178, each accepted by the owner.
 
 1. **What is tested.** QA tests the running build, not the code: a preview or staging deploy
-   where one exists, otherwise a local run on the owner's Spark or Mac.
+   where one exists, otherwise a local run on the owner's local machine.
 2. **A pass has three parts.** Each acceptance criterion of the record tried by hand; the
    smoke list of the product's core flows, kept per repository; a few minutes of free
    exploration around what changed.
 3. **Scope.** QA runs only where it is needed: records labelled `qa:required`, and every
-   `kind:feature` record in an application repository (Media-Studio, murbeh, gachabot).
+   `kind:feature` record in an application repository.
    Conductor itself has none.
 4. **Who, and the result.** A thread on a runtime other than the Implementer's does it. Its
    result is a native GitHub review of the head: a pass, or a request for changes that lists
@@ -129,23 +130,23 @@ Review with a new head that needs a new QA pass.
 - A repository variable that puts every `kind:feature` record in scope without the label:
   proposed by the Planner in #180, not decided. Until then the label is the only fact a
   check could read, and the Planner applies it by the rule.
-- Where a QA thread reaches a local build. A cloud thread cannot run the owner's Spark or
-  Mac by itself; it needs his approval for a session on that computer, or he runs the build
-  and the thread reads it. The pilot (murbeh #226) shows which.
+- Where a QA thread reaches a local build. A cloud thread cannot run the owner's local
+  machine by itself; it needs his approval for a session on that computer, or he runs the
+  build and the thread reads it. The pilot record shows which.
 - Grouping generated release notes by `kind`: GitHub's generated notes group pull requests
   by the labels of the pull request, and Conductor puts `kind:*` on the record, not on the
   pull request. Whether pull requests get the label too is left open; the changelog is
   built from the records.
-- `docs/features.md` in Media-Studio and gachabot: each under its own record after the
-  pilot.
+- `docs/features.md` in the application repositories after the pilot's: each under its own
+  record.
 
 ## Consequences
 
 - A `kind:feature` pull request in an application repository waits for a second thread and
-  a running build before it merges. In murbeh and gachabot that build is local, so the wait
-  includes the owner's computer being on and reachable.
-- gachabot's QA cannot send input to a live game without the owner: its kill switch and
-  live-input gate stand, and a pass that needs live input stops for him.
+  a running build before it merges. Where a repository has no deploy that build is local,
+  so the wait includes the owner's computer being on and reachable.
+- A product whose QA must not send live input without the owner keeps that rule: a pass
+  that needs live input stops for him.
 - Until #180 merges and is released, nothing in GitHub holds a pull request back for QA.
   The label, the page and the Reviewer are the only places the rule shows.
 - `docs/features.md` becomes a file every feature pull request touches, so two feature

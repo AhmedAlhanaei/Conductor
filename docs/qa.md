@@ -35,12 +35,13 @@ reviews, one for each job.
 1. A preview or staging deploy of the head, where the repository has one. Starting a deploy
    is the owner's step unless the repository's own page says otherwise.
 2. Otherwise a local run of the head, started by the commands in the repository's README,
-   on the owner's Spark or Mac. A thread reaches that computer only with the owner's
+   on the owner's local machine. A thread reaches that computer only with the owner's
    approval; without it, the owner starts the build and the thread works against it.
 
-Stop and ask the owner when a pass needs a deploy, a credential, spending or live input (a
-live game in gachabot, an order in murbeh). Say in the review where the build ran and at
-which commit; a pass against any other commit than the head is not a pass of that head.
+Stop and ask the owner when a pass needs a deploy, a credential, spending or live input
+(anything that acts on a real account or a real customer). Say in the review where the build
+ran and at which commit; a pass against any other commit than the head is not a pass of that
+head.
 
 ## The three parts of a pass
 
