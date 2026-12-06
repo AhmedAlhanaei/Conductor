@@ -8,6 +8,8 @@ Closes #
 
 ## What changed and why
 
+- `docs/features.md` row: <the feature row added or updated, or "none: no user-facing feature added or changed", or "none: the project keeps no feature list">
+
 ## Verification against the exact head
 
 | Check | Command or procedure, cwd | Result (passed / failed / not run) | Tested SHA |

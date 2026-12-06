@@ -16,6 +16,8 @@
   the same commit)
 - Amended by: ADR 0013 (the Planner's move from Ready to Implement may be prompted by the
   auto-start check instead of the owner's message)
+- Amended by: ADR 0015 (2026-12-05): a record in scope for QA has a second review of the
+  head, the QA review; no state is added and who moves each state does not change
 - Roles: decision grilled by the Planner (project threads "Find better status tracking" and
   "Check open issues for conflicts"); this record written by the Implementer (a project
   thread)
