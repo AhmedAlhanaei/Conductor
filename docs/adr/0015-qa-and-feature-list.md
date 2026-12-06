@@ -1,8 +1,8 @@
 # ADR 0015: QA tries the running build before merge, and each app repository lists its features
 
-- Status: Accepted (the owner's "File and ready.", 2026-12-05 19:17 UTC in the claude.ai
-  project chat, to decisions 1 to 7 as the Planner put them at 19:12 UTC; his "Yes to all",
-  19:18 UTC, to decisions 8 to 10; both recorded in the body and the Ready comment of #178).
+- Status: Accepted (the owner's "File and ready." to decisions 1 to 7 as the Planner put
+  them, and his "Yes to all" to decisions 8 to 10, both on 2026-12-05 and both recorded in
+  the body and the Ready comment of #178).
   The rule is trust only until #180: `linked-task` does not read `qa:required` yet
 - Date: 2026-12-05
 - Deciders: repository owner
