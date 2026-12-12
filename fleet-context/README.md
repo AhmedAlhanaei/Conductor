@@ -32,7 +32,7 @@ fleet-context/
   todo/brand-voice.md             open item
   skills/
     video-script/                 SKILL.md, scripts/, references/
-    shot-list-approval-gate/SKILL.md
+    two-approval-video-gate/SKILL.md
     coverage-ledger-check/SKILL.md
     desk-packet-format/SKILL.md
 docs/adr/0014-shared-context-kit.md   the knowledge base is authoritative; this repository holds the placeholder source
@@ -49,7 +49,7 @@ Fleet skills stay under `fleet-context/skills/`. They are not added to the repos
 | `pointer-line.md` | A proposed sentence each assistant can receive, plus example trims for three pilot roles. |
 | `rule-matrix.md` | Which roles already state which rule, with counts. Role names here are generic. |
 | `skills/video-script/` | video-script/0.1 file format, writer and reader rules, validation rules R1-R16. Includes `validate.py`, `derive.py`, `vs_common.py`, the schema and a worked example. |
-| `skills/shot-list-approval-gate/SKILL.md` | Full shot list on the productions row; nothing generated until the owner approves in chat; re-approval for changed shots; a request carries the row link, approval date and exact prompt. |
+| `skills/two-approval-video-gate/SKILL.md` | Two approvals before a final video: Approval 1 is the shot list (script, visuals and motion) on the productions row; Approval 2 is all the stills as one numbered set; re-approval for changed shots or a changed set; a stills request carries the row link, the Approval 1 date and the exact prompt. Replaces the single shot-list gate. |
 | `skills/coverage-ledger-check/SKILL.md` | The coverage-ledger check used by research desks before presenting a story as new. |
 | `skills/desk-packet-format/SKILL.md` | The ranked desk-packet format used by the research desks. |
 | `todo/brand-voice.md` | Stub: a brand-voice skill is not written; it waits on the owner's input. |
