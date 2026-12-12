@@ -1,7 +1,7 @@
 # ADR 0016: An opt-in list of bot authors whose pull requests need no task
 
 - Status: Accepted (the owner's "Yes to all. Ready 167", 2026-11-28 19:35:38 UTC in the
-  claude.ai project chat, to the six decisions of the #167 round; decision 3 is this record,
+  project chat, to the six decisions of the #167 round; decision 3 is this record,
   decision 4 its priority and `review:required`; both recorded in a comment on #167). In
   force in a repository only once its owner sets `CONDUCTOR_BOT_AUTHORS`; no repository has
   set it when this record lands
@@ -22,7 +22,7 @@
 
 `linked-task` refuses a pull request that closes no task. A Dependabot pull request closes
 none, so every one of them is red, and under a ruleset that requires `linked-task` none can
-merge. Media-Studio had 15 open on 2026-11-28. The page says a red bot pull request is fixed
+merge. One adopter repository had 15 open on 2026-11-28. The page says a red bot pull request is fixed
 or closed at the backlog review, but gave it no way to turn green short of the owner filing
 and readying a task for each dependency bump.
 
@@ -35,8 +35,8 @@ Facts read on 2026-11-28, for this record:
   email written into the commit, and anyone who can push to the bot's branch can write the
   bot's email there. An author check alone would let a person add a commit to a bot's pull
   request and keep the exemption.
-- Dependabot's own commits carry more than the author. Read on Media-Studio commit
-  `431cb402d67d` (pull request 1318): author `dependabot[bot]`, committer GitHub's
+- Dependabot's own commits carry more than the author. Read on a Dependabot commit of
+  an adopter repository (2026-11-28): author `dependabot[bot]`, committer GitHub's
   `web-flow`, and a PGP signature in the commit object, which GitHub reports as a verified
   signature. A person cannot produce that combination: a commit they sign is verified
   against their own account as committer, and a commit that names `web-flow` or the bot as
