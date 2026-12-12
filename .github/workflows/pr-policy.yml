@@ -92,7 +92,7 @@
 #                               is read for every readied task. A failed lookup, or a
 #                               timeline with no such event, fails the check
 #   CONDUCTOR_BOT_AUTHORS       comma-separated logins of bot accounts, default unset (no
-#                               exemption, the check behaves as before ADR 0014). A pull
+#                               exemption, the check behaves as before ADR 0016). A pull
 #                               request opened by a listed bot needs no task: after the
 #                               base-branch and single-head rules, which still apply, the
 #                               check passes with one line naming the exemption. It applies
@@ -195,7 +195,7 @@ jobs:
           print(f"Head {head_sha} belongs to this pull request alone.")
 
           def bot_exemption_problem(author):
-              # ADR 0014. Why the pull request of a listed bot author is not exempt from the
+              # ADR 0016. Why the pull request of a listed bot author is not exempt from the
               # task requirement, or None when it is. The author and its account type come
               # from the event, never from the pull request's text. A commit's author field
               # is whatever the person who made the commit wrote, so it is not enough: each
@@ -231,7 +231,7 @@ jobs:
                           return f"commit {short} names {author} as its author but carries no signature GitHub verified, so it cannot be told from a commit someone else pushed"
               except (ValueError, TypeError, AttributeError) as error:
                   return f"could not parse the commits of the pull request ({type(error).__name__}: {error})"
-              print(f"Bot author exemption (CONDUCTOR_BOT_AUTHORS, ADR 0014): {author} opened this pull request and all {len(commits)} of its commits are its own, signed and verified; no task is required. `verify` still applies and the merge is the owner's.")
+              print(f"Bot author exemption (CONDUCTOR_BOT_AUTHORS, ADR 0016): {author} opened this pull request and all {len(commits)} of its commits are its own, signed and verified; no task is required. `verify` still applies and the merge is the owner's.")
               return None
 
           bot_authors = {login.strip().lower() for login in os.environ.get("BOT_AUTHORS", "").split(",") if login.strip()}

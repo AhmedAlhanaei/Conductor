@@ -1,4 +1,4 @@
-# ADR 0014: An opt-in list of bot authors whose pull requests need no task
+# ADR 0016: An opt-in list of bot authors whose pull requests need no task
 
 - Status: Accepted (the owner's "Yes to all. Ready 167", 2026-11-28 19:35:38 UTC in the
   claude.ai project chat, to the six decisions of the #167 round; decision 3 is this record,
@@ -8,6 +8,8 @@
 - Date: 2026-11-28
 - Deciders: repository owner
 - Task record: #169 (a slice of #167, the top-level record)
+- Number: filed as ADR 0014 on 2026-11-28; renumbered 0016 on 2026-12-12 because ADR 0014
+  (shared-context kit) and ADR 0015 (QA and feature list) reached `main` first
 - Amends: nothing. It adds one named exception to the page's rule that every change starts
   from a record, and leaves ADR 0003 (gates), ADR 0005 (modes), ADR 0008 (thresholds) and
   ADR 0011 (states, native reviews) as they are

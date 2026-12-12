@@ -104,7 +104,7 @@ class FakeGitHub:
         # the pull request has no review
         self.reviews = [] if reviews is None else reviews
         # what `gh api repos/{repo}/pulls/{n}/commits` answers: a list of commits, oldest
-        # first, an ApiError or a raw string; read only for a listed bot author (ADR 0014)
+        # first, an ApiError or a raw string; read only for a listed bot author (ADR 0016)
         self.commits = []
         # what `gh api repos/{repo}/actions/runs/{GITHUB_RUN_ID}` answers, or an ApiError
         self.current_run = {"id": 900, "workflow_id": WORKFLOW_ID}
@@ -953,7 +953,7 @@ def bot_commit(sha=HEAD, author=BOT, author_type="Bot", committer="web-flow", ve
 
 
 class BotAuthorTests(PolicyTest):
-    """ADR 0014 (#169): a repository may list bot authors whose pull requests need no task,
+    """ADR 0016 (#169): a repository may list bot authors whose pull requests need no task,
     and the exemption holds only while every commit on the pull request is that bot's own."""
 
     BOT_ENV = {"PR_AUTHOR": BOT, "PR_AUTHOR_TYPE": "Bot", "BOT_AUTHORS": BOT, "HEAD_REF": "dependabot/npm/qs-6.16.2"}
@@ -980,7 +980,7 @@ class BotAuthorTests(PolicyTest):
         output = self.assertAccepted(fake, **self.BOT_ENV)
         lines = [line for line in output.splitlines() if "exemption" in line]
         self.assertEqual(len(lines), 1, output)
-        self.assertIn("Bot author exemption (CONDUCTOR_BOT_AUTHORS, ADR 0014): dependabot[bot]", lines[0])
+        self.assertIn("Bot author exemption (CONDUCTOR_BOT_AUTHORS, ADR 0016): dependabot[bot]", lines[0])
         self.assertIn("all 2 of its commits", lines[0])
         # no task, review or timeline is read for an exempt pull request
         self.assertEqual([call for call in fake.calls if call[1] in ("pr", "issue")], [])
