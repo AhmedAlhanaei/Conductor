@@ -56,7 +56,8 @@ the pull request before merge by a thread on another runtime: each acceptance cr
 hand, the smoke list in the repository's `docs/features.md`, a few minutes of exploration.
 The result is a native review that starts `QA: <runtime>`. Before a release tag the whole
 list is run on the candidate, and the tag carries a changelog of the merged `kind:feature`
-records. Trust only until `linked-task` reads the label (#180); Conductor's own records have
+records. `linked-task` holds the merge of such a record until its head has a QA review that
+does not request changes, separate from any Reviewer's review (#180); Conductor's own records have
 no QA ([`docs/qa.md`](docs/qa.md), [`docs/features-template.md`](docs/features-template.md),
 [ADR 0015](docs/adr/0015-qa-and-feature-list.md)).
 
@@ -115,6 +116,9 @@ is the Reviewer's: one native review of a pull request's head against its record
    the pinned backlog issue if you use the weekly report. `CONDUCTOR_REVIEW_REQUIRED_LABEL`
    renames the label that adds the review requirement to a task (default `review:required`,
    ADR 0007); leave it unset to keep the default.
+   `CONDUCTOR_QA_REQUIRED_LABEL` renames the label that adds the QA requirement (default
+   `qa:required`, ADR 0015), and `CONDUCTOR_QA_ALL_FEATURES` set to `true` (default unset:
+   off) makes every `kind:feature` task need a QA review of the head without the label.
    In `auto`, `CONDUCTOR_ASSISTANT_PRIORITY_CAP` (default unset: no cap) is the highest
    priority an assistant may ready, `CONDUCTOR_OWNER_CATEGORIES` (default unset: none) lists
    the categories only the owner readies, and `CONDUCTOR_OWNER_LOGIN` (default the repository
