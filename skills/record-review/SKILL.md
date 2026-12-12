@@ -27,7 +27,11 @@ record and the platform do.
 4. Judge the head against the record, not against taste: each numbered criterion is met,
    not met or cannot be told from the head; the changed paths are inside the allowed paths;
    the verification ledger names this head; nothing on the page's Never list happened. Run
-   the verification contract yourself where you can, and say when you did not.
+   the verification contract yourself where you can, and say when you did not. Where the
+   project keeps `docs/features.md`, check that a head that adds or changes a user-facing
+   feature adds or updates its row (name, smoke steps, record and pull request) and that the
+   pull request's `docs/features.md` line says the same; a missing or stale row is a finding.
+   Trying the running build is QA's work (`docs/qa.md`), not this review's.
 5. Submit exactly one native review on that head commit. Start its text with `Reviewer:
    <runtime>` and the head SHA you read. Either request changes, with one finding per line
    (the criterion or rule, the file and line, what is wrong, what would satisfy it), or

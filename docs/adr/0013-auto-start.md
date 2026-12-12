@@ -128,6 +128,44 @@ auto-start" in the project chat and the Planner pauses it. A paused task does no
 nothing starts. Where claude.ai lists scheduled tasks: `unknown` to this record; #159 names
 it when the task exists. Threads already started are not stopped by the pause.
 
+## Dry run on Conductor (#159)
+
+Four runs by hand of the instruction text, Conductor `report-only`, nothing started and
+nothing assigned. Demo issues #162 (blocker) and #163 (blocked by #162, native link set by
+the owner in the issue sidebar) were filed under #157 and are closed as not planned.
+
+| Run (UTC) | By | What it showed |
+| --- | --- | --- |
+| 2026-11-28 17:31 | Planner thread | #163 "blocked by an open issue"; #159 "assigned"; #146, #157 "parent"; #136 "agent label"; three free records "waits, two threads at work" |
+| 2026-11-28 21:53 | Implementer of #159 | #162 closed: #163 "would start", nothing else changed on it; #169, #171 "open pull request" |
+| 2026-12-05 20:05 | Implementer of #159 | #163 with `blocked:owner`: held back, "`blocked:owner`" |
+| 2026-12-05 20:06 | Implementer of #159 | #163 with `kind:tracking` and no block: held back, "tracking" |
+
+Every condition of "Free to start" has therefore been the reason on a record in a report.
+The two-thread limit appeared once as a verdict; a run under the count as now written, and
+the switch-off step, are `not shown`: both need the scheduled task.
+
+What the dry run changed in the instruction text:
+
+- The issue search ignores `-is:blocked`, without an error, unless the request carries
+  `advanced_search=true`; the first reading returned the blocked #163 as free. The text now
+  names the parameter, and a search that ignores the qualifier is a stop condition.
+- A `report-only` run also runs the wider Ready search, since the first search drops the
+  assigned, `blocked:owner` and blocked records it has to report.
+- A free record behind the candidate has a verdict, "waits, behind #n".
+- Threads at work are counted from GitHub: Ready records with an assignee and no open pull
+  request that closes them. A run cannot tell an Implementer thread from a Planner or
+  Reviewer thread, and the first run counted four. This makes the assignment at thread
+  start load-bearing: #137 was started without one and read as free.
+
+The first reading by the merged text would have started #136, a Codex demonstration without
+an `agent:codex` label, and read #147 as free while it waited on an owner step written only
+in prose. Both were corrected on the records (label, then the owner's step), not in the rule.
+
+By the owner's "Yes" of 2026-12-05 20:05 UTC, #159 ends here, with Conductor still
+`report-only`; the switch to `live`, the scheduled task and its live evidence are a further
+sub-issue of #157.
+
 ## Not decided here
 
 - The scheduled task itself, its name and its first run: #159.

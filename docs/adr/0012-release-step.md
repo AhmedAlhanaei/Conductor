@@ -11,6 +11,9 @@
   (recommendation 4 and finding (e) tested a change by `verify` here only); each release
   also gets an exact tag that never moves. ADR 0011, in one point: the first tag on the
   merge commit of #128 is `v1-rc1`, and `v1` follows on the same commit
+- Amended by: ADR 0015 (2026-12-05): an application repository runs release QA, the whole
+  of its `docs/features.md`, on the release candidate before the release tag; every release
+  tag carries a changelog of the merged `kind:feature` records
 - Roles: questions put by the Planner (the project coordinator); this record written by the
   Implementer (a project thread)
 

@@ -152,6 +152,7 @@ Flags are existing labels beside a state, never in place of it. The Implementer 
 | `kind:*` | the type of work, one per record; `kind:security` wins a tie; `kind:tracking` marks a parent that only holds sub-issues | whoever files; corrected at Ready |
 | `agent:*` | which assistant may implement; read once, when work starts; none means any | owner or Planner |
 | `review:required` | adds the review requirement to a record that would not have it | Planner at filing; owner anywhere |
+| `qa:required` | the record's running build is tried before merge and the result is a native review starting `QA: <runtime>` (ADR 0015, [`qa.md`](qa.md)); not read by `linked-task` until #180 | Planner at filing, on every `kind:feature` record of an application repository; owner anywhere |
 | `blocked:owner` | Blocked: waiting on the owner, with a comment saying for what. It sits beside the priority, on a leaf or a parent, in any open state | owner or Planner |
 
 Conditions are read from GitHub; nobody sets or clears them.
@@ -161,6 +162,7 @@ Conditions are read from GitHub; nobody sets or clears them.
 | Owner-only | priority above the cap, or an owner-only category | the owner readies |
 | Review pending | merged pull request with no native review, on a record that did not require one | a Reviewer on another runtime |
 | Waiting for a reviewer | open pull request with no review of the head for longer than a set number of days | the Planner asks a Reviewer |
+| Waiting for QA | open pull request closing a `qa:required` record with no QA review of the head | a QA thread on a runtime other than the Implementer's |
 | Reverted | open record with a merged pull request and no open one, once someone reopens it | owner, or Planner in `auto`, reopens; GitHub does not |
 | Has Rejected children | sub-issues closed as not planned | the Planner names them in the closing report |
 

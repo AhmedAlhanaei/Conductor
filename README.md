@@ -50,6 +50,16 @@ Reviewer (a separate thread on a different runtime, advisory unless the record c
 ([Roles](AGENTS.md#roles), [ADR 0007](docs/adr/0007-review-gate.md),
 [ADR 0009](docs/adr/0009-grok-mode.md)).
 
+**QA, where a record needs it.** A record labelled `qa:required`, which every `kind:feature`
+record of an application repository gets when it is filed, has its running build tried on
+the pull request before merge by a thread on another runtime: each acceptance criterion by
+hand, the smoke list in the repository's `docs/features.md`, a few minutes of exploration.
+The result is a native review that starts `QA: <runtime>`. Before a release tag the whole
+list is run on the candidate, and the tag carries a changelog of the merged `kind:feature`
+records. Trust only until `linked-task` reads the label (#180); Conductor's own records have
+no QA ([`docs/qa.md`](docs/qa.md), [`docs/features-template.md`](docs/features-template.md),
+[ADR 0015](docs/adr/0015-qa-and-feature-list.md)).
+
 **Two checks.** `linked-task` ([`pr-policy.yml`](.github/workflows/pr-policy.yml)) refuses a
 pull request unless it closes exactly one open task that is Ready, carries one priority and
 one category, and, in `auto`, was readied by the right identity; it also keeps one head to one
@@ -263,6 +273,7 @@ that breaks the rule; the record, the pull request and the review are where it s
 | No force-push or rewritten history on a task branch | Trust only |
 | No deploy, spend, credential or access change, non-public data, publishing outside GitHub, account rotation or credentials in files | Trust only |
 | Nothing starts on a Parked or Closed project, or on a record that is not Ready | Trust only at the start; `linked-task` stops the pull request of a record that is not Ready |
+| QA of the running build before merge on a `qa:required` record; the `docs/features.md` row updated by a pull request that adds or changes a feature; release QA and the changelog (ADR 0015) | Trust only; `linked-task` reads the label from #180 |
 | Scheduled checks only when asked and read-only, apart from the auto-start check and its limits (ADR 0013); a record that must wait carries the native "Blocked by" link; say what is missing and stop | Trust only |
 
 ## Status
@@ -294,3 +305,6 @@ and anything that would need a generator, a runtime or a second copy of the rule
 | `docs/adr/0002` to `0014` | Decision history. ADR 0006 records the shrink to this shape; ADR 0007 the review gate; ADR 0008 the thresholds in `auto`; ADR 0009 Grok as a readying and reviewing identity; ADR 0010 the checker called at a tag; ADR 0011 the states of a record and who moves them; ADR 0012 the release step, a candidate tag tested on an adopter before `v1` moves; ADR 0013 the auto-start check, accepted and not yet switched on; ADR 0014 the opt-in list of bot authors whose pull requests need no task. |
 | `docs/auto-start-check.md` | The instruction text of the one scheduled check that is not read-only: it has the Planner start the thread of a Ready record that is free to start. The prompt of a claude.ai scheduled task, not a workflow; a change to it is a pull request. |
 | `docs/lifecycle.md` | Reference for the states of a record; the page governs. |
+| `docs/adr/0015-qa-and-feature-list.md` | The QA step and the per-repository feature list: what a pass covers, which records are in scope, who runs it and when, and the release changelog. |
+| `docs/qa.md` | Reference for a QA pass: its three parts, where the build runs, the exact form of a QA review, release QA and the changelog search. |
+| `docs/features-template.md` | The table an application repository copies to `docs/features.md`: feature, smoke steps, record and pull request, last QA pass. It is also that repository's smoke list. |

@@ -1,0 +1,224 @@
+{
+  "schema": "video-script/0.1",
+  "meta": {
+    "id": "example-check-ai-answers",
+    "title": "كيف تتحقق من إجابة الذكاء الاصطناعي",
+    "topic": "التحقق من إجابات الذكاء الاصطناعي",
+    "lang": "ar",
+    "preset": "«قصيرة»",
+    "target_seconds": 60,
+    "stage": "Script",
+    "example": true,
+    "why_it_matters": "المساعد الذكي يجيب بثقة حتى حين يخطئ، ومن يتحقق من المصدر قبل أن يقرر يتجنب قراراً مبنياً على رقم أو تاريخ غير صحيح.",
+    "sources": [
+      {
+        "n": 1,
+        "title": "Official public information portal (example of a source to compare against)",
+        "url": "https://example.org/",
+        "publisher": "Example official portal",
+        "date": "example"
+      }
+    ],
+    "links": {},
+    "tested_by_owner": false
+  },
+  "channel": {
+    "name": "Example Channel",
+    "aspect": "9:16",
+    "voice_mode": "Both",
+    "opening_line": "اليوم نتكلم عن",
+    "runway_cap_usd": 4,
+    "ai_label_policy": "Label AI-generated B-roll and any paid or generated imagery on screen. Scripts and the owner's recorded voice are not labelled as AI-generated. The owner decides the on-platform label before publish.",
+    "kb": "{{KB_URL_CHANNELS}}"
+  },
+  "composition": {
+    "id": "example-check-ai-answers",
+    "fps": 30
+  },
+  "music": {
+    "asset": "Assets: example channel calm bed (example)",
+    "volume": 0.1,
+    "from_scene": "s01",
+    "to_scene": "s08"
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "say": "اليوم نتكلم عن التحقق من إجابات الذكاء الاصطناعي؟",
+      "show": {
+        "type": "brand-intro",
+        "brief": "Official lockup and mark, then the title card in the brand gradient."
+      },
+      "text": [
+        {
+          "t": "اليوم نتكلم عن",
+          "at": 0,
+          "reveal": "word"
+        },
+        {
+          "t": "التحقق من إجابات الذكاء الاصطناعي",
+          "at": 3,
+          "reveal": "word"
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "say": "تسأل المساعد سؤالاً، فيجيبك بثقة كاملة وبأسلوب مرتب. لكن الثقة في الأسلوب لا تعني أن المعلومة صحيحة، وهذا ما يخدع كثيراً من الناس.",
+      "show": {
+        "type": "still",
+        "brief": "Over-the-shoulder view of a person's hands holding a phone at a desk lit in deep navy, a calm chat window glowing on the screen. Screen content is blurred and has no readable text. No face visible. Vertical 9:16."
+      },
+      "text": [
+        {
+          "t": "أسلوب مرتب",
+          "at": 6
+        },
+        {
+          "t": "لا يعني معلومة صحيحة",
+          "at": 12
+        }
+      ],
+      "transition": "fade",
+      "status": {
+        "fact": "todo",
+        "still": "todo"
+      }
+    },
+    {
+      "id": "s03",
+      "say": "الحل ثلاث خطوات سريعة. الخطوة الأولى: اطلب من المساعد المصدر، ثم افتح الرابط بنفسك، ولا تكتفِ بالنص المنسوخ.",
+      "show": {
+        "type": "diagram",
+        "brief": "Vertical list of three numbered step cards in brand colours. Card 1 lights up in this scene; cards 2 and 3 are dimmed placeholders."
+      },
+      "text": [
+        {
+          "t": "1. اطلب المصدر",
+          "at": 4
+        },
+        {
+          "t": "2. قارن بموقع رسمي",
+          "reveal": "fade"
+        },
+        {
+          "t": "3. لا مصدر؟ لا اعتماد",
+          "reveal": "fade"
+        }
+      ],
+      "status": {
+        "fact": "todo"
+      }
+    },
+    {
+      "id": "s04",
+      "say": "الخطوة الثانية: قارن المعلومة بموقع رسمي، خصوصاً في التواريخ والأرقام والرسوم، فهي أكثر ما يقع فيه الخطأ.",
+      "show": {
+        "type": "diagram",
+        "brief": "Same three-step list. Card 2 lights up; below it three small chips appear one by one: dates, numbers, fees."
+      },
+      "text": [
+        {
+          "t": "التواريخ",
+          "at": 8
+        },
+        {
+          "t": "الأرقام",
+          "at": 9
+        },
+        {
+          "t": "الرسوم",
+          "at": 10
+        }
+      ],
+      "src": [
+        1
+      ],
+      "status": {
+        "fact": "todo"
+      }
+    },
+    {
+      "id": "s05",
+      "say": "الخطوة الثالثة: إن لم تجد مصدراً واضحاً، فاعتبر الإجابة فكرة تحتاج إلى تأكيد، وليست معلومة جاهزة للاعتماد.",
+      "show": {
+        "type": "broll",
+        "brief": "Slow push-in on a person's hands pausing above a laptop keyboard, a notebook and pen beside it, warm desk lamp, shallow depth of field. No face, no readable text on any surface.",
+        "runway": {
+          "motion": "slow push-in",
+          "seconds": 8,
+          "est_usd": 2.0
+        }
+      },
+      "text": [
+        {
+          "t": "لا مصدر؟ فكرة تحتاج تأكيداً",
+          "at": 7
+        }
+      ],
+      "transition": "fade",
+      "status": {
+        "fact": "todo",
+        "still": "todo",
+        "clip": "todo"
+      }
+    },
+    {
+      "id": "s06",
+      "say": "مثال مختلق: سألت المساعد عن رسوم خدمة حكومية، فذكر رقماً محدداً. فتحت الموقع الرسمي فوجدت الرقم مختلفاً، فاعتمدت ما في الموقع.",
+      "show": {
+        "type": "diagram",
+        "brief": "Two stacked comparison cards: top card labelled as the assistant's answer, bottom card as the official site. The numbers differ; a check mark lands on the bottom card."
+      },
+      "text": [
+        {
+          "t": "مثال مختلق",
+          "at": 0
+        },
+        {
+          "t": "المساعد: رقم",
+          "at": 8
+        },
+        {
+          "t": "الموقع الرسمي: رقم مختلف",
+          "at": 12
+        }
+      ],
+      "src": [
+        1
+      ],
+      "status": {
+        "fact": "todo"
+      }
+    },
+    {
+      "id": "s07",
+      "say": "المساعد مفيد للبداية، لكن القرار يحتاج مصدراً. جرّب الخطوات الثلاث اليوم مع سؤال واحد فقط.",
+      "show": {
+        "type": "text",
+        "brief": "Recap: the three steps as one line each, then the single call to action."
+      },
+      "text": [
+        {
+          "t": "جرّب سؤالاً واحداً اليوم",
+          "at": 7
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "hold_ms": 3000,
+      "show": {
+        "type": "brand-outro",
+        "brief": "Closing card: lockup and site name."
+      },
+      "text": [
+        {
+          "t": "قناة المثال",
+          "at": 0
+        },
+        "example.org"
+      ]
+    }
+  ]
+}
