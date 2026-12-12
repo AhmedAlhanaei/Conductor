@@ -37,6 +37,13 @@ A session holds one role at a time.
   findings as a native GitHub review of the head. Never pushes to the branch. Runs on a
   different runtime than the one the pull request names as the Implementer's (a Codex or
   Gemini review of a Claude pull request, a Claude Reviewer thread of a Codex one).
+- QA (a separate thread, only where a record is in scope; ADR 0015): tries the running build
+  of a pull request head before merge and submits a native GitHub review that starts
+  `QA: <runtime>`, on a runtime other than the Implementer's; never pushes. In scope: a record
+  labelled `qa:required`, which the Planner applies when filing every `kind:feature` record
+  of an application repository and the owner may add or remove; Conductor's own records have
+  none. Before a release tag, release QA runs the whole of `docs/features.md` on the
+  candidate. The parts of a pass and the form of its review: `docs/qa.md`.
 
 Delegating a bounded piece to a sub-agent or another assistant never transfers ownership or
 the role; the result returns through the delegating session and is verified before it is
@@ -217,7 +224,9 @@ labelled together with one comment naming the round.
 3. Open the pull request against the integration branch from the repository template:
    `Closes #n`, the verification ledger, merge danger, "Found and left". One branch, one
    head and one pull request per task: GitHub attaches check runs to commits, so a second
-   open pull request at the same head commit turns `linked-task` red on both.
+   open pull request at the same head commit turns `linked-task` red on both. Where the
+   project keeps `docs/features.md`, a pull request that adds or changes a user-facing
+   feature updates its row.
 4. In `auto`, enable GitHub auto-merge with squash as soon as the pull request is open,
    while the checks still run: GitHub refuses to arm it on a pull request that is already
    green, and then only the owner's click can land it. GitHub merges when `verify` and

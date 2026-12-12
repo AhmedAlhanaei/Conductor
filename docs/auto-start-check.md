@@ -7,7 +7,10 @@ word, and fires every hour into the project coordinator (the Planner). A change 
 to the list of repositories or to a setting is a pull request to this file; the Planner then
 replaces the task's prompt with the merged text.
 
-Status, 2026-11-28: no scheduled task exists yet. #159 creates it.
+Status, 2026-12-05: no scheduled task exists yet. The dry run of #159 was four runs by hand
+(evidence in ADR 0013). The project coordinator could schedule only one-shot messages on
+2026-11-28, so the owner creates the hourly task in the claude.ai project, named
+"Auto-start check", with the text below as its prompt, when Conductor is switched to `live`.
 
 ## Instruction text
 
@@ -46,13 +49,21 @@ owner and name in place of `<owner>/<name>`:
 repo:<owner>/<name> is:issue is:open label:status:ready no:assignee -label:blocked:owner -is:blocked
 ```
 
-From a session: `gh api -X GET search/issues -f q='<the query>' --paginate`. The search
-answers four things: the record is open and Ready, has no assignee, does not carry
+From a session: `gh api -X GET search/issues -f advanced_search=true -f q='<the query>'
+--paginate`. Without `advanced_search=true` the search ignores `-is:blocked` without an
+error and returns blocked records (shown on #163, 2026-11-28). The search answers four
+things: the record is open and Ready, has no assignee, does not carry
 `blocked:owner`, and has no open issue blocking it under GitHub's native "Blocked by"
 relationship. A dependency written only in a body or a comment is not read and holds
 nothing back.
 
-If no repository returns a hit, end the run and post nothing.
+In a `report-only` repository also run, the same way, the wider search
+`repo:<owner>/<name> is:issue is:open label:status:ready`. A record in the wider result that
+the first search did not return is held back by the first of these that holds: it has an
+assignee, "assigned"; it carries `blocked:owner`, "`blocked:owner`"; otherwise "blocked by
+an open issue".
+
+If no search returns a hit, end the run and post nothing.
 
 ### 3. Read each hit
 
@@ -72,15 +83,17 @@ back, "could not be read", and the report says so.
 1. Put the records that are free to start, from all repositories together, in one order:
    highest priority first (`P0`, then `P1`, `P2`, `P3`), oldest first within a priority,
    `kind:security` first on a tie.
-2. Count the project's threads at work: Implementer threads started for a record and still
-   working. A thread that only waits for a review or a merge is not at work. A thread whose
-   state you cannot tell counts as at work.
+2. Count the threads at work from GitHub, over all covered repositories that are not `off`:
+   the open records labelled `status:ready` that have an assignee and no open pull request
+   that closes them. A record whose pull request is open only waits for a review or a merge
+   and is not at work. If a count cannot be read, it is two.
 3. With two at work, start nothing: the verdict of every free record is "waits, two threads
    at work".
 4. With one at work, the first record in the order whose allowed paths share nothing with
    the running thread's record is the candidate; a record that shares paths is "waits,
    shares paths with #n". With none at work, the first record in the order is the candidate.
-5. A run has at most one candidate. Never start a third thread.
+5. A run has at most one candidate. Never start a third thread. A free record that is not
+   the candidate is "waits, behind #n", n being the candidate.
 
 ### 5. Start or propose
 
@@ -123,7 +136,7 @@ Stop the run, start nothing more, and tell the owner when:
 - a third thread would be started;
 - the run would need a write beyond the assignment;
 - a covered repository that is not `off` lacks the `status:ready` label, or the search
-  rejects `-is:blocked` there;
+  rejects or ignores `-is:blocked` there;
 - the scheduled task cannot be paused, or fired somewhere other than the coordinator;
 - any step would cost GitHub Actions minutes or need a credential.
 
