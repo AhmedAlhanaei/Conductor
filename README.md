@@ -310,6 +310,7 @@ and anything that would need a generator, a runtime or a second copy of the rule
 | `docs/assistant-attribution.md` | The attribution procedure: role, authority and actor, what each assistant's App has been shown to do and what is pending, the credit texts, three walk-throughs and the finish check. |
 | `docs/assistant-identity-handoff.md` | What an assistant repeats to get and prove its own App identity: the pattern, the variable and secret names per assistant, and what each still has to show. |
 | `docs/lifecycle.md` | Reference for the states of a record; the page governs. |
+| `docs/adr/0014-shared-context-kit.md` | The shared-context kit: `fleet-context/` holds a public placeholder template of the assistants' operating guide, memory policy and fleet skills; the private knowledge base holds the real values and is authoritative. |
 | `docs/adr/0015-qa-and-feature-list.md` | The QA step and the per-repository feature list: what a pass covers, which records are in scope, who runs it and when, and the release changelog. |
 | `docs/qa.md` | Reference for a QA pass: its three parts, where the build runs, the exact form of a QA review, release QA and the changelog search. |
 | `docs/features-template.md` | The table an application repository copies to `docs/features.md`: feature, smoke steps, record and pull request, last QA pass. It is also that repository's smoke list. |

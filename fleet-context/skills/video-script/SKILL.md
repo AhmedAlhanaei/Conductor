@@ -1,6 +1,6 @@
 ---
 name: video-script
-description: Write, validate, read or fill in a video script as one video-script/0.1 JSON file (meta, channel snapshot, scenes with narration, on-screen text and visual type, later voice timings). Use when an assistant writes a video script for a studio channel, checks one, adds voice timings, requests stills, or builds the composition from it. Not for the A4 PDF layout, script wording advice, or the shot-list approval step (see shot-list-approval-gate).
+description: Write, validate, read or fill in a video script as one video-script/0.1 JSON file (meta, channel snapshot, scenes with narration, on-screen text and visual type, later voice timings). Use when an assistant writes a video script for a studio channel, checks one, adds voice timings, requests stills, or builds the composition from it. Not for the A4 PDF layout, script wording advice, or the two approvals before generation and render (see two-approval-video-gate).
 license: Internal template. Fill owner details only in the knowledge-base copy.
 metadata:
   version: "0.1"
@@ -61,7 +61,7 @@ A scene needs only `id` (`s01`, `s02`, ... in order) and `show.type`.
 | Fact-checked | fact checker | `status.fact` per scene (`pass`, `edit`, `fail`); findings name a scene id |
 | Approved | the owner | `meta.stage` mirrors the knowledge-base stage. The knowledge base is the source of truth |
 | Voiced | video producer | `voice` (word timings), then derived `composition` |
-| Stills | image desk via video producer | `show.assets.still`, `status.still`; only after the shot-list gate |
+| Stills | image desk via video producer | `show.assets.still`, `status.still`; only after Approval 1 of `two-approval-video-gate` |
 | Rough cut | video producer plus a worker | `show.runway.cost_usd`, `show.assets.clip`, `status.clip` |
 | Final | video producer | Productions row: Final file, Cost USD, AI-label needed |
 
@@ -69,7 +69,7 @@ A scene needs only `id` (`s01`, `s02`, ... in order) and `show.type`.
 
 1. At job start run `validate.py`. If it fails, send the errors to the community briefer. Never edit `say` or `text`.
 2. After the owner approves the voice take, write one `[startMs, endMs]` per whitespace-separated word of all `say` text into `voice.words_ms`, then run `derive.py`. Never type frames.
-3. Before any still, broll or footage request, the shot-list gate must be passed. See `shot-list-approval-gate`.
+3. Before any still or storyboard frame, Approval 1 (the shot list) must be recorded; before any broll, footage or final render, Approval 2 (the numbered stills set) too. See `two-approval-video-gate`.
 4. Paid clips: only on `broll`, only from an approved still, only under the channel cap; log `cost_usd` afterwards. Never for on-screen text in a right-to-left language or confidential client material.
 5. On-screen text comes only from `text`, rendered in the compositor: `dir=rtl` when the language needs it, brand fonts, whole words, no letter-spacing. The compositor reads the file as input props and sets length from derived metadata.
 6. Take the AI-label flag from `derive.py` (true for `still` and `broll`) and log it on the productions row.
