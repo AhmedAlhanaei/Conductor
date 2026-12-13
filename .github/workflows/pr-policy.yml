@@ -35,7 +35,14 @@
 # "actions: write" on the workflow token, granted by the caller; it is the only write the
 # check makes. "This workflow" is the one the run id names, so when the checker is called it
 # is the caller's workflow, whose "pull_request" run carries the required check. A pull request from a fork gets a read-only token on a review, so there the
-# re-run fails, the review-event run says so and someone re-runs the check by hand. A review
+# re-run fails, the review-event run says so and someone re-runs the check by hand. QA is
+# a second, separate review (ADR 0015, #180): when the task carries the QA label
+# (CONDUCTOR_QA_REQUIRED_LABEL), or CONDUCTOR_QA_ALL_FEATURES is "true" and the task is a
+# feature, the head also needs a QA review, a native review whose text starts with
+# "QA: <runtime>", read under the same rules of head, trust and latest verdict. A QA
+# review is never the Reviewer's review and a Reviewer's review is never QA, so a task
+# that needs both needs two reviews. From the pull request author's own login GitHub
+# accepts only a comment review, which counts as QA when it starts "QA: <runtime>". A review
 # is required when the task carries a priority above
 # CONDUCTOR_ASSISTANT_PRIORITY_CAP, a label listed in CONDUCTOR_OWNER_CATEGORIES or the
 # review label, in both approval modes. Every failure the checker can meet, a missing task,
@@ -75,6 +82,12 @@
 #                               review requirement to a task the two thresholds below do
 #                               not already cover; removing it from a task they cover
 #                               changes nothing
+#   CONDUCTOR_QA_REQUIRED_LABEL default "qa:required" (ADR 0015, #180). A task carrying it
+#                               needs a QA review of the head, besides any review the
+#                               task needs
+#   CONDUCTOR_QA_ALL_FEATURES   default unset (off). "true" makes every task in the
+#                               feature category (the category prefix plus "feature") need
+#                               a QA review of the head, with or without the QA label
 #   CONDUCTOR_ASSISTANT_PRIORITY_CAP
 #                               default unset (no cap). In auto (ADR 0008), the highest
 #                               priority an assistant may ready: a closed task whose priority
@@ -120,6 +133,8 @@ jobs:
       APPROVAL_MODE: ${{ vars.CONDUCTOR_APPROVAL_MODE || 'manual' }}
       INTEGRATION_BRANCH: ${{ vars.CONDUCTOR_INTEGRATION_BRANCH || github.event.repository.default_branch }}
       REVIEW_REQUIRED_LABEL: ${{ vars.CONDUCTOR_REVIEW_REQUIRED_LABEL || 'review:required' }}
+      QA_REQUIRED_LABEL: ${{ vars.CONDUCTOR_QA_REQUIRED_LABEL || 'qa:required' }}
+      QA_ALL_FEATURES: ${{ vars.CONDUCTOR_QA_ALL_FEATURES }}
       PRIORITY_CAP: ${{ vars.CONDUCTOR_ASSISTANT_PRIORITY_CAP }}
       OWNER_CATEGORIES: ${{ vars.CONDUCTOR_OWNER_CATEGORIES }}
       OWNER_LOGIN: ${{ vars.CONDUCTOR_OWNER_LOGIN || github.repository_owner }}
@@ -205,6 +220,12 @@ jobs:
           blocked, prefix = os.environ["BLOCKED_LABEL"], os.environ["CATEGORY_PREFIX"]
           tracking, ready = os.environ["TRACKING_LABEL"], os.environ["READY_LABEL"]
           review_required = os.environ["REVIEW_REQUIRED_LABEL"]
+          qa_required = os.environ.get("QA_REQUIRED_LABEL", "").strip() or "qa:required"
+          qa_all_features = os.environ.get("QA_ALL_FEATURES", "").strip().lower()
+          if qa_all_features not in ("", "true", "false"):
+              print(f"::error::CONDUCTOR_QA_ALL_FEATURES must be 'true', 'false' or unset, not {os.environ.get('QA_ALL_FEATURES')!r}")
+              sys.exit(1)
+          qa_first_line = re.compile(r"\s*QA:[ \t]*\S")
           # Thresholds in auto (ADR 0008): a task above the assistant priority cap or in an
           # owner-only category must have been readied by the owner. Both default to unset,
           # and then the timeline is never read.
@@ -258,7 +279,18 @@ jobs:
                   reasons.append(f"it carries '{review_required}'")
               return reasons
 
-          def review_problem():
+          def qa_reasons(labels):
+              # Why the task needs a QA review of the head (ADR 0015, #180): the QA label, or
+              # the repository's rule that every feature needs QA. Empty when it needs none.
+              reasons = []
+              if qa_required in labels:
+                  reasons.append(f"it carries '{qa_required}'")
+              feature = f"{prefix}feature"
+              if qa_all_features == "true" and feature in labels:
+                  reasons.append(f"every '{feature}' task needs QA here (CONDUCTOR_QA_ALL_FEATURES)")
+              return reasons
+
+          def review_problem(qa=False):
               # The native reviews of the pull request, read in full. A review counts when it
               # was submitted on the head by someone the repository trusts: an owner, member
               # or collaborator (author_association), or a bot, which reviews only through an
@@ -287,6 +319,8 @@ jobs:
                       if (review.get("commit_id") or "").lower() != head_sha:
                           stale += 1
                           continue
+                      if bool(qa_first_line.match(review.get("body") or "")) != qa:
+                          continue  # a QA review is never the Reviewer's, nor the other way round
                       user = review.get("user") or {}
                       login = (user.get("login") or "").strip()
                       trusted = (review.get("author_association") or "").upper() in ("OWNER", "MEMBER", "COLLABORATOR") or (user.get("type") or "") == "Bot"
@@ -294,7 +328,7 @@ jobs:
                           outside += 1
                           continue
                       if state == "COMMENTED":
-                          if login.lower() == author and not re.match(r"\s*Reviewer:[ \t]*\S", review.get("body") or ""):
+                          if login.lower() == author and not qa and not re.match(r"\s*Reviewer:[ \t]*\S", review.get("body") or ""):
                               same_login += 1
                           else:
                               passing.append((login, state))
@@ -303,6 +337,8 @@ jobs:
               except (ValueError, TypeError, AttributeError) as error:
                   return f"could not parse the reviews of the pull request ({type(error).__name__}: {error})"
               requesting = sorted(login for login, state in verdicts.values() if state == "CHANGES_REQUESTED")
+              if requesting and qa:
+                  return f"the latest QA verdict of {', '.join(requesting)} on the head requests changes, and a comment does not clear it; push the fix and have the new head pass QA, or have that QA reviewer approve the head or the request dismissed"
               if requesting:
                   return f"the latest verdict of {', '.join(requesting)} on the head requests changes, and a comment does not clear it; push the fix and have the new head reviewed, or have that reviewer approve the head or the request dismissed"
               passing += [verdict for verdict in verdicts.values()]
@@ -312,8 +348,10 @@ jobs:
                       seen.append(f"{same_login} of the head by the pull request author's login without a first line 'Reviewer: <runtime>'")
                   if outside:
                       seen.append(f"{outside} of the head by an account that is neither an owner, member or collaborator of {repo} nor a bot")
+                  if qa:
+                      return f"no QA review of the head counts ({', '.join(seen) or 'none submitted'}); a QA pass on a runtime other than the Implementer's submits a native review of {head_sha} whose first line is 'QA: <runtime>' (docs/qa.md). From the pull request author's own login GitHub accepts only a comment review, and the check counts it as QA when its first line is 'QA: <runtime>'; it cannot tell which assistant wrote it (#126)"
                   return f"no review of the head counts ({', '.join(seen) or 'none submitted'}); a Reviewer submits a review of {head_sha} on the pull request"
-              print(f"Review of head {head_sha} by " + ", ".join(f"{login} ({state.lower()})" for login, state in passing) + ".")
+              print(f"{'QA review' if qa else 'Review'} of head {head_sha} by " + ", ".join(f"{login} ({state.lower()})" for login, state in passing) + ".")
               return None
 
           def labels_of(number):
@@ -411,6 +449,13 @@ jobs:
                       print(f"::error::Task #{number} requires a review (" + "; ".join(why_review) + f") and head {head_sha} has none that passes: {problem}")
               else:
                   print(f"Task #{number} requires no review of the head.")
+              why_qa = qa_reasons(labels)
+              if why_qa:
+                  reviewed_task = True
+                  problem = review_problem(qa=True)
+                  if problem:
+                      failed = True
+                      print(f"::error::Task #{number} requires QA (" + "; ".join(why_qa) + f") and head {head_sha} has no QA review that passes: {problem}")
               if owner_ready_only:
                   # Closing and record-only paths alike; a referenced tracking record that
                   # carries no readiness label has no Ready to attribute.

@@ -1172,3 +1172,118 @@ class ManualOwnerReadyTests(PolicyTest):
         self.assertRejected(self._task([labeled("go", self.BOT), labeled("status:ready", "owner")], labels=labels),
                             "'go' was last applied by", APPROVAL_MODE="manual", READY_LABEL="go")
         self.assertAccepted(self._task([labeled("go", "owner")], labels=labels), APPROVAL_MODE="manual", READY_LABEL="go")
+
+
+QA_BODY = f"QA: Codex cloud\nHead: {HEAD}\nBuild: local on the Spark\n\nCriteria\n1. passed: tried it.\n"
+
+
+def qa_review(login="codex-conductor[bot]", state="COMMENTED", commit=HEAD, body=QA_BODY, **kwargs):
+    """A QA review (ADR 0015): a native review whose first line is 'QA: <runtime>'."""
+    return review(login=login, state=state, commit=commit, body=body, **kwargs)
+
+
+class QaRequiredTests(PolicyTest):
+    """ADR 0015, #180: a task carrying the QA label, or a feature where the repository turns
+    the rule on, needs a QA review of the head besides any Reviewer's review."""
+
+    def _fake(self, reviews=(), labels=None):
+        return FakeGitHub(issues={42: (labels or ready("qa:required", category="kind:feature"), "OPEN")}, reviews=list(reviews))
+
+    def _errors(self, output):
+        return [line for line in output.splitlines() if line.startswith("::error::")]
+
+    def test_qa_label_without_a_qa_review_fails_naming_the_missing_qa_review(self):
+        output = self.assertRejected(self._fake(), "no QA review of the head counts (none submitted)")
+        self.assertIn("Task #42 requires QA (it carries 'qa:required')", output)
+        self.assertEqual(len(self._errors(output)), 1, output)
+        self.assertIn(f"head {HEAD}", self._errors(output)[0])
+        self.assertNotIn("Traceback", output)
+
+    def test_custom_qa_label_is_honoured(self):
+        fake = self._fake(labels=ready("needs-qa", category="kind:feature"))
+        self.assertRejected(fake, "requires QA (it carries 'needs-qa')", QA_REQUIRED_LABEL="needs-qa")
+        self.assertAccepted(self._fake(labels=ready("needs-qa", category="kind:feature")), QA_REQUIRED_LABEL="qa:required")
+
+    def test_a_qa_comment_review_of_the_head_passes(self):
+        output = self.assertAccepted(self._fake([qa_review()]))
+        self.assertIn(f"QA review of head {HEAD} by codex-conductor[bot] (commented).", output)
+
+    def test_a_qa_approval_of_the_head_passes(self):
+        self.assertAccepted(self._fake([qa_review(state="APPROVED")]))
+
+    def test_a_qa_request_for_changes_keeps_it_red_and_a_comment_does_not_clear_it(self):
+        reviews = [qa_review(state="CHANGES_REQUESTED", at="2026-11-23T10:00:00Z"),
+                   qa_review(state="COMMENTED", at="2026-11-23T11:00:00Z")]
+        output = self.assertRejected(self._fake(reviews), "the latest QA verdict of codex-conductor[bot] on the head requests changes")
+        self.assertEqual(len(self._errors(output)), 1, output)
+
+    def test_a_later_qa_approval_by_the_same_reviewer_clears_its_request(self):
+        reviews = [qa_review(state="CHANGES_REQUESTED", at="2026-11-23T10:00:00Z"),
+                   qa_review(state="APPROVED", at="2026-11-23T11:00:00Z")]
+        self.assertAccepted(self._fake(reviews))
+
+    def test_a_review_without_the_qa_first_line_is_not_qa(self):
+        output = self.assertRejected(self._fake([review(body="Reviewer: Grok. No findings.")]), "no QA review of the head counts")
+        self.assertIn("'QA: <runtime>'", output)
+
+    def test_qa_must_be_the_first_line(self):
+        self.assertRejected(self._fake([qa_review(body="Looks fine.\nQA: Codex cloud")]), "no QA review of the head counts")
+
+    def test_both_labels_need_two_reviews_and_one_does_not_count_as_both(self):
+        labels = ready("review:required", "qa:required", category="kind:feature")
+        output = self.assertRejected(self._fake([qa_review()], labels), "requires a review (it carries 'review:required')")
+        self.assertEqual(len(self._errors(output)), 1, output)
+        output = self.assertRejected(self._fake([review()], labels), "requires QA (it carries 'qa:required')")
+        self.assertEqual(len(self._errors(output)), 1, output)
+        output = self.assertRejected(self._fake([], labels), "no QA review of the head counts")
+        self.assertEqual(len(self._errors(output)), 2, output)
+        self.assertAccepted(self._fake([review(), qa_review()], labels))
+
+    def test_a_qa_request_for_changes_does_not_block_the_reviewers_gate(self):
+        labels = ready("review:required", category="kind:feature")
+        self.assertAccepted(self._fake([review(), qa_review(state="CHANGES_REQUESTED")], labels))
+
+    def test_a_qa_review_of_an_earlier_head_does_not_count_after_a_push(self):
+        fake = self._fake([qa_review()])
+        self.assertAccepted(fake)
+        fake.head = "c" * 40
+        fake.head_pulls = [{"number": 7, "state": "open", "head": {"sha": fake.head}}]
+        self.assertRejected(fake, "no QA review of the head counts (1 of an earlier commit)", HEAD_SHA=fake.head)
+
+    def test_an_untrusted_qa_review_is_ignored(self):
+        self.assertRejected(self._fake([qa_review(login="stranger", association="NONE")]), "neither an owner, member or collaborator")
+
+    def test_the_authors_own_qa_comment_counts_and_the_message_says_what_is_accepted(self):
+        output = self.assertRejected(self._fake(), "From the pull request author's own login GitHub accepts only a comment review")
+        self.assertIn("(#126)", output)
+        self.assertAccepted(self._fake([qa_review(login="author")]))
+
+    def test_no_qa_label_needs_no_qa_review(self):
+        output = self.assertAccepted(self._fake(labels=ready(category="kind:feature")))
+        self.assertNotIn("QA", output)
+
+    def test_all_features_rule_off_by_default_and_on_when_true(self):
+        labels = ready(category="kind:feature")
+        self.assertAccepted(self._fake(labels=labels))
+        self.assertAccepted(self._fake(labels=labels), QA_ALL_FEATURES="false")
+        output = self.assertRejected(self._fake(labels=labels), "every 'kind:feature' task needs QA here (CONDUCTOR_QA_ALL_FEATURES)", QA_ALL_FEATURES="true")
+        self.assertIn("no QA review of the head counts", output)
+        self.assertAccepted(self._fake([qa_review()], labels), QA_ALL_FEATURES="TRUE")
+
+    def test_all_features_rule_leaves_other_categories_alone(self):
+        self.assertAccepted(self._fake(labels=ready(category="kind:chore")), QA_ALL_FEATURES="true")
+
+    def test_all_features_rule_follows_the_category_prefix(self):
+        labels = ["P2", "type:feature", "status:ready"]
+        self.assertRejected(self._fake(labels=labels), "every 'type:feature' task needs QA here", QA_ALL_FEATURES="true", CATEGORY_PREFIX="type:")
+
+    def test_an_invalid_all_features_value_fails_with_one_error(self):
+        output = self.assertRejected(self._fake([qa_review()]), "CONDUCTOR_QA_ALL_FEATURES must be 'true', 'false' or unset", QA_ALL_FEATURES="yes")
+        self.assertEqual(len(self._errors(output)), 1, output)
+
+    def test_a_passing_qa_review_on_a_review_event_reruns_the_red_pull_request_run(self):
+        fake = self._fake([qa_review()])
+        fake.runs = [workflow_run(800, "failure")]
+        output = self.assertAccepted(fake, GITHUB_EVENT_NAME="pull_request_review")
+        self.assertEqual(fake.rerun_calls(), ["repos/owner/repo/actions/runs/800/rerun"])
+        self.assertIn("Re-ran 'pull_request' run 800", output)
