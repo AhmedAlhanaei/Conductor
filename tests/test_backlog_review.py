@@ -13,6 +13,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 import textwrap
@@ -75,11 +76,11 @@ def review(login="grok-conductor", state="COMMENTED", commit=HEAD, body="", asso
             "author": {"login": login, "__typename": kind or ("Bot" if bot else "User")}, "commit": {"oid": commit}}
 
 
-def pull(number, *reviews, merged=None, created=30, committed=None, draft=False, title="A change", author="author"):
-    return {"number": number, "title": title, "createdAt": days_ago(created), "mergedAt": merged, "isDraft": draft,
+def pull(number, *reviews, merged=None, created=30, draft=False, title="A change", author="author", more_reviews=False):
+    return {"number": number, "title": title, "url": f"https://github.com/owner/repo/pull/{number}",
+            "createdAt": days_ago(created), "mergedAt": merged, "isDraft": draft,
             "headRefOid": HEAD, "author": {"login": author},
-            "commits": {"nodes": [{"commit": {"committedDate": days_ago(created if committed is None else committed)}}]},
-            "reviews": {"nodes": list(reviews)}}
+            "reviews": {"pageInfo": {"hasNextPage": more_reviews}, "nodes": list(reviews)}}
 
 
 def token(text, occurrence=1):
@@ -108,10 +109,11 @@ def found_pull(number, body, *comments, merged=None, title="A change", total=Non
 
 class FakeGitHub:
     def __init__(self, issues=(), merged=(), opened=(), found=(), found_reported=None, found_stops_at=None,
-                 found_page_info=True, comment_fails=False):
+                 found_page_info=True, comment_fails=False, opened_reported=None, opened_unread_page=False):
         self.issues, self.merged, self.opened = list(issues), merged, opened
         self.found, self.found_reported, self.found_stops_at = found, found_reported, found_stops_at
         self.found_page_info, self.comment_fails = found_page_info, comment_fails
+        self.opened_reported, self.opened_unread_page = opened_reported, opened_unread_page
         self.calls, self.comments, self.events, self.summary = [], [], [], ""
 
     def found_page(self, command):
@@ -147,7 +149,11 @@ class FakeGitHub:
             if isinstance(answer, str):
                 return subprocess.CompletedProcess(command, 1, "", answer)
             # two pages, as `--paginate --slurp` returns them
-            pages = [{"data": {"search": {"nodes": list(answer)}}}, {"data": {"search": {"nodes": []}}}]
+            opened = "is:open" in search
+            count = len(answer) if not opened or self.opened_reported is None else self.opened_reported
+            unread = opened and self.opened_unread_page
+            pages = [{"data": {"search": {"issueCount": count, "pageInfo": {"hasNextPage": True, "endCursor": "1"}, "nodes": list(answer)}}},
+                     {"data": {"search": {"issueCount": count, "pageInfo": {"hasNextPage": unread, "endCursor": "2" if unread else None}, "nodes": []}}}]
             return subprocess.CompletedProcess(command, 0, json.dumps(pages), "")
         raise AssertionError(f"unexpected command: {command}")
 
@@ -247,23 +253,131 @@ class UnreadMergeTests(unittest.TestCase):
         self.assertEqual([item.split(" ")[0] for item in section(report, "Merged since")], ["#40", "#41", "#42", "#43"])
 
 
-class WaitingHeadTests(unittest.TestCase):
-    def test_open_pull_request_unreviewed_for_longer_than_the_stale_days_is_listed(self):
-        fake = FakeGitHub(opened=[pull(50, created=9, title="Waiting"), pull(51, created=3), pull(52, review(), created=9)])
-        _, report = run_report(fake)
-        self.assertEqual(section(report, "Open pull requests"), [f"#50 Waiting (head {HEAD[:7]} unreviewed for 9 days)"])
+OPEN = "Open pull requests on which no counted review of the current head was found (head arrival unknown; not a staleness list)"
+OPEN_LINK = "https://github.com/owner/repo/pulls?q=is:pr+is:open"
+MAY_BE_INCOMPLETE = "This list reflects only what GitHub returned in this run and may be incomplete. "
+NO_SIGN = "No sign of incompleteness was detected, which is not proof of completeness. "
+
+
+def open_text(report):
+    """The whole section of open pull requests, title included, up to the next section."""
+    start = report.index("## " + OPEN)
+    return report[start:report.index("\n## ", start + 1)]
+
+
+def open_note(report):
+    """The first line of the section, under its title."""
+    return open_text(report).splitlines()[2]
+
+
+def opened_line(number, days, title="A change", extra=""):
+    date = (NOW - datetime.timedelta(days=days)).date()
+    return (f"[#{number}](https://github.com/owner/repo/pull/{number}) {title} "
+            f"(head {HEAD[:7]}: arrival unknown; pull request opened {date}, {days} days open{extra})")
+
+
+class UnreviewedHeadTests(unittest.TestCase):
+    def test_a_pull_request_opened_an_hour_ago_with_no_review_of_its_head_is_listed(self):
+        fresh = pull(50, title="Fresh")
+        fresh["createdAt"] = (NOW - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        code, report = run_report(FakeGitHub(opened=[fresh]))
+        self.assertEqual(code, 0, report)
+        self.assertEqual(section(report, OPEN), [opened_line(50, 0, "Fresh")])
+
+    def test_a_counted_review_of_the_head_takes_a_pull_request_off_the_list(self):
+        _, report = run_report(FakeGitHub(opened=[pull(51, review(), created=9)]))
+        self.assertEqual(section(report, OPEN), ["none found in the returned data"])
 
     def test_a_review_of_an_earlier_commit_is_not_a_review_of_the_head(self):
-        fake = FakeGitHub(opened=[pull(53, review(commit=OLD), created=20, committed=8, draft=True)])
-        _, report = run_report(fake)
-        self.assertEqual(section(report, "Open pull requests"), [f"#53 A change (head {HEAD[:7]} unreviewed for 8 days, draft)"])
+        _, report = run_report(FakeGitHub(opened=[pull(53, review(commit=OLD), created=20, draft=True)]))
+        self.assertEqual(section(report, OPEN), [opened_line(53, 20, extra=", draft")])
 
-    def test_a_new_commit_restarts_the_wait_and_the_variable_moves_it(self):
-        fake = FakeGitHub(opened=[pull(54, created=20, committed=3)])
+    def test_an_old_commit_pushed_yesterday_shows_the_opening_and_no_other_number(self):
+        _, report = run_report(FakeGitHub(opened=[pull(54, created=30)]))
+        line = section(report, OPEN)[0]
+        self.assertIn(f"arrival unknown; pull request opened {(NOW - datetime.timedelta(days=30)).date()}, 30 days open", line)
+        without = line.replace(str((NOW - datetime.timedelta(days=30)).date()), "").replace("[#54](https://github.com/owner/repo/pull/54)", "").replace(HEAD[:7], "")
+        self.assertEqual(re.findall(r"[0-9]+", without), ["30"])
+
+    def test_the_stale_period_does_not_change_this_section_and_the_oldest_opening_is_first(self):
+        fake = FakeGitHub(opened=[pull(60, created=1, title="Newer"), pull(61, created=40, title="Older")])
         _, report = run_report(fake)
-        self.assertEqual(section(report, "Open pull requests"), ["none"])
-        _, report = run_report(fake, STALE_DAYS="2")
-        self.assertEqual(len(section(report, "Open pull requests whose head has had no review for more than 2 days")), 1)
+        self.assertEqual(section(report, OPEN), [opened_line(61, 40, "Older"), opened_line(60, 1, "Newer")])
+        _, moved = run_report(fake, STALE_DAYS="2")
+        self.assertEqual(open_text(moved), open_text(report))
+        self.assertIn("## Priority untouched for more than 2 days", moved)
+
+    def test_the_section_claims_no_wait_no_staleness_and_no_completeness(self):
+        listed = FakeGitHub(opened=[pull(62, created=12), pull(63, review(commit=OLD), created=3, more_reviews=True)])
+        for fake in (listed, FakeGitHub(), FakeGitHub(opened=[None, pull(64)], opened_reported=9, opened_unread_page=True)):
+            _, report = run_report(fake)
+            text = open_text(report)
+            for phrase in ("unreviewed for", "no review"):
+                self.assertNotIn(phrase, text)
+            for word in ("waiting", "stale", "since", "complete"):
+                self.assertNotRegex(text, rf"(?i)\b{word}\b")
+            self.assertNotIn("- none\n", text + "\n")
+
+    def test_the_first_line_always_says_the_data_may_be_incomplete_and_gives_the_manual_path(self):
+        for fake in (FakeGitHub(), FakeGitHub(opened=[pull(65)]), FakeGitHub(opened="HTTP 502")):
+            _, report = run_report(fake)
+            note = open_note(report)
+            self.assertTrue(note.startswith(MAY_BE_INCOMPLETE), note)
+            self.assertTrue(note.endswith(f"Manual path: [open pull requests]({OPEN_LINK})."), note)
+        _, report = run_report(FakeGitHub(opened=[pull(65)]))
+        self.assertEqual(open_note(report), MAY_BE_INCOMPLETE + NO_SIGN + f"Manual path: [open pull requests]({OPEN_LINK}).")
+
+    def test_a_search_that_reports_more_than_it_returned_is_incomplete_or_unverified(self):
+        code, report = run_report(FakeGitHub(opened=[pull(66)], opened_reported=3))
+        self.assertEqual(code, 0)
+        self.assertIn("It is incomplete or unverified: the search reports 3 results and 1 were received. ", open_note(report))
+        self.assertNotIn("No sign", open_note(report))
+        self.assertEqual(len(section(report, OPEN)), 1)
+
+    def test_a_search_with_an_unread_further_page_is_incomplete_or_unverified(self):
+        code, report = run_report(FakeGitHub(opened=[pull(67)], opened_unread_page=True))
+        self.assertEqual(code, 0)
+        self.assertIn("It is incomplete or unverified: the search has a further page that was not read", open_note(report))
+
+    def test_an_empty_entry_in_the_answer_is_named_and_does_not_crash(self):
+        code, report = run_report(FakeGitHub(opened=[None, pull(68)], opened_reported=2))
+        self.assertEqual(code, 0, report)
+        self.assertIn("It is incomplete or unverified: 1 entries of the search came back empty in place of a pull request. ", open_note(report))
+        self.assertEqual(section(report, OPEN), [opened_line(68, 30)])
+
+    def test_reviews_with_a_further_page_and_no_counted_head_review_are_not_fully_read(self):
+        entry = pull(69, review(commit=OLD), review("stranger", association="NONE"), created=5, more_reviews=True)
+        _, report = run_report(FakeGitHub(opened=[entry]))
+        self.assertEqual(section(report, OPEN), [opened_line(69, 5, extra="; reviews not fully read: a review of this head may exist")])
+
+    def test_reviews_with_a_further_page_and_a_counted_head_review_are_not_listed(self):
+        _, report = run_report(FakeGitHub(opened=[pull(70, review(), more_reviews=True)]))
+        self.assertEqual(section(report, OPEN), ["none found in the returned data"])
+
+    def test_a_missing_head_and_missing_reviews_are_listed_as_not_verified(self):
+        headless, bare = pull(71, review(), created=4, title="Headless"), pull(72, created=3, title="Bare")
+        headless["headRefOid"] = None
+        del bare["reviews"]
+        code, report = run_report(FakeGitHub(opened=[headless, bare]))
+        self.assertEqual(code, 0, report)
+        date = lambda days: (NOW - datetime.timedelta(days=days)).date()
+        self.assertEqual(section(report, OPEN), [
+            f"[#71](https://github.com/owner/repo/pull/71) Headless (head unknown: arrival unknown; pull request opened {date(4)}, 4 days open; not verified: head SHA missing)",
+            f"[#72](https://github.com/owner/repo/pull/72) Bare (head {HEAD[:7]}: arrival unknown; pull request opened {date(3)}, 3 days open; not verified: reviews missing)"])
+
+    def test_an_unreadable_open_search_is_named_in_the_section_and_fails_the_run_as_before(self):
+        code, report = run_report(FakeGitHub(opened="HTTP 403: Resource not accessible by integration"))
+        self.assertEqual(code, 1, report)
+        self.assertIn("HTTP 403", section(report, OPEN)[0])
+        self.assertIn("It is incomplete or unverified: the search could not be read", open_note(report))
+        self.assertEqual(report.count("::error::"), 1)
+
+    def test_the_workflow_reads_no_commit_date_and_no_push_time(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertNotIn("committedDate", text)
+        self.assertNotIn("/activity", text)
+        self.assertNotIn("pushedDate", text)
+        self.assertNotIn("for more than {stale_after.days} days\", waiting", text)
 
 
 class FailureTests(unittest.TestCase):
