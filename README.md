@@ -12,8 +12,7 @@ without a merge they did not decide, a task nobody filed, or a check nobody ran.
 
 The states a record passes through, what each waits for and who moves it are in one file,
 [`docs/lifecycle.md`](docs/lifecycle.md), a reference for the model the page states since
-[ADR 0011](docs/adr/0011-record-states.md). The page governs; that file's status block and
-its "What is live today" table were written before ADR 0011 and are behind on that point.
+[ADR 0011](docs/adr/0011-record-states.md). The page governs.
 
 ## How it works
 
@@ -46,7 +45,7 @@ GitHub squash-merges a green pull request by itself. Two thresholds hold the Rea
 **Four roles.** Owner (human), Planner (the project coordinator: files, grills and splits
 records, never pushes), Implementer (one thread, one task, one branch, one pull request) and
 Reviewer (a separate thread on a different runtime, advisory unless the record carries
-`review:required`). A session holds one role at a time and declares it in its claim comment
+`review:required`). A session holds one role at a time
 ([Roles](AGENTS.md#roles), [ADR 0007](docs/adr/0007-review-gate.md),
 [ADR 0009](docs/adr/0009-grok-mode.md)).
 
@@ -303,7 +302,7 @@ that breaks the rule; the record, the pull request and the review are where it s
 ## Status
 
 Lifecycle Active; approval mode `auto`; latest decision [ADR
-0011](docs/adr/0011-record-states.md). Conductor runs itself with these rules: its
+0017](docs/adr/0017-milestone-qa.md). Conductor runs itself with these rules: its
 [issues](https://github.com/AhmedAlhanaei/Conductor/issues) are the task records and the pinned
 Backlog issue is an optional notebook of one-line ideas. Documentation only; no application
 runtime.
@@ -318,13 +317,14 @@ and anything that would need a generator, a runtime or a second copy of the rule
 | `CLAUDE.md` | `@AGENTS.md` |
 | `README.md` | This page. |
 | `.gitignore` | Keeps local secrets (`.env`) and editor, OS and Python cache files out of the repository. |
-| `.github/workflows/pr-policy.yml` | The `linked-task` check: a pull request closes exactly one open task that carries one priority, one category and `status:ready`, and is neither owner-blocked nor tracking; in approval mode `auto` the task's parent is ready too; a `review:required` task holds the merge until the body records a review of the head; in `auto` a task above the assistant priority cap or in an owner-only category must have been readied by the owner; the head commit must belong to this pull request alone (one branch, one head, one pull request). |
+| `.github/workflows/pr-policy.yml` | The `linked-task` check: a pull request closes exactly one open task that carries one priority, one category and `status:ready`, and is neither owner-blocked nor tracking; in approval mode `auto` the task's parent is ready too; a `review:required` task holds the merge until a native GitHub review of the head does not request changes; in `auto` a task above the assistant priority cap or in an owner-only category must have been readied by the owner; the head commit must belong to this pull request alone (one branch, one head, one pull request). |
 | `.github/workflows/linked-task.yml` | Conductor's own caller of `pr-policy.yml`, at the pull request's own commit, so its pull requests report `linked-task / linked-task` like an adopter's. Not copied: an adopter writes the caller of step 2 instead. |
 | `.github/workflows/ci.yml` | The `verify` check: `git diff --check`, `actionlint` and the checker tests. A project with code replaces the steps with its own verification contract. |
 | `tests/test_pr_policy.py` | Standard-library regression tests that run the checker embedded in `pr-policy.yml` against faked `gh` answers; no network. |
 | `.github/workflows/backlog-review.yml` | Optional weekly read-only backlog report: open tasks, merged pull requests nobody has reviewed, open heads without a review, and the "Found and left" lines of merged pull requests that have no disposition. |
+| `tests/test_backlog_review.py` | Standard-library regression tests that run the report script embedded in `backlog-review.yml` against faked `gh` answers; no network. |
 | `.github/ISSUE_TEMPLATE/task.yml` | The task form: title, Problem and Parent task required at filing, the Ready facts before Ready, and "Success criteria (parent only)". |
-| `.github/pull_request_template.md` | `Closes #n`, the verification ledger, merge danger, review line, "Found and left". |
+| `.github/pull_request_template.md` | `Closes #n`, the Implementer's runtime, the verification ledger, merge danger, "Found and left". A review is a native GitHub review of the head; nothing in the body records one. |
 | `skills/task-start/SKILL.md`, `skills/task-finish/SKILL.md`, `skills/record-review/SKILL.md` | The three skills as prose steps: the two task boundaries of the Implementer and the Reviewer's review of a head; upload them as account skills. |
 | `docs/adr/0002` to `0016` | Decision history. ADR 0006 records the shrink to this shape; ADR 0007 the review gate; ADR 0008 the thresholds in `auto`; ADR 0009 Grok as a readying and reviewing identity; ADR 0010 the checker called at a tag; ADR 0011 the states of a record and who moves them; ADR 0012 the release step, a candidate tag tested on an adopter before `v1` moves; ADR 0013 the auto-start check, accepted and not yet switched on; ADR 0016 the opt-in list of bot authors whose pull requests need no task. |
 | `docs/auto-start-check.md` | The instruction text of the one scheduled check that is not read-only: it has the Planner start the thread of a Ready record that is free to start. The prompt of a claude.ai scheduled task, not a workflow; a change to it is a pull request. |

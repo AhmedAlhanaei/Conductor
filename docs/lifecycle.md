@@ -4,13 +4,8 @@ A reference for one question: what state is a Conductor record in, what is it wa
 and who moves it. It is not a rulebook. The rules live on [the page](../AGENTS.md); where
 this file and the page differ, the page governs.
 
-> **Status, 2026-11-21.** The model below was accepted by the owner and is recorded on
-> [#124](https://github.com/AhmedAlhanaei/Conductor/issues/124), whose first comment holds
-> the thirteen decisions. It is **not yet in force**: ADR 0011 is pending
-> ([#125](https://github.com/AhmedAlhanaei/Conductor/issues/125)) and the page still
-> describes five statuses (Backlog, Ready, In progress, Review, Done) with File as an owner
-> gate. [What is live today](#what-is-live-today) says which parts arrive with which
-> record. [Open points](#open-points) lists what is undecided or untested.
+The model is the one the page states since [ADR 0011](adr/0011-record-states.md).
+[Open points](#open-points) lists what is undecided or untested.
 
 A state names the work a record is waiting for, not what happened to it (Ready is the one
 name that breaks this). It is read from facts GitHub already holds: labels, assignee, pull
@@ -168,21 +163,6 @@ Conditions are read from GitHub; nobody sets or clears them.
 | Waiting for QA | open pull request closing a `qa:required` record with no QA review of the head; or a `qa:required` parent in Review with no passing QA comment on a commit that holds every child's merge | a QA thread on a runtime other than the Implementer's |
 | Reverted | open record with a merged pull request and no open one, once someone reopens it | owner, or Planner in `auto`, reopens; GitHub does not |
 | Has Rejected children | sub-issues closed as not planned | the Planner names them in the closing report |
-
-## What is live today
-
-At `main` ca08a55. Each line changes when its record merges; this section is then stale.
-
-| Part of the model | Today | Arrives with |
-| --- | --- | --- |
-| The eight states and who moves them, on the page | the page has five statuses | #125 |
-| File open to anyone; Reject as the owner's decision | File is an owner gate | #125 |
-| `status:ready` as the Ready gate | live: `linked-task` requires it | already live |
-| A review recorded as a native GitHub review; requirement computed | a `Reviewer: ..., reviewed SHA: ...` line in the pull request body; the label alone decides | #126 |
-| The Implementer posts no claim or milestone; the assignee marks Implement | claim, milestone and release comments | #127 |
-| Filing with title, problem and parent only | the form requires every Ready fact | #128 |
-| Blocked beside a priority | `blocked:owner` replaces the priority | #128 |
-| Rejected children in the closing report; weekly list of unreviewed merges | neither | #128 |
 
 ## Open points
 
