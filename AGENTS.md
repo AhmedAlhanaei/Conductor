@@ -40,7 +40,7 @@ A session holds one role at a time.
 - QA (a separate thread, only where a record is in scope; ADR 0015, ADR 0017): tries the
   running build and records a result that starts `QA: <runtime>`, on a runtime other than the
   Implementer's; never pushes. In scope: a record labelled `qa:required`. The Planner applies
-  it when filing a top-level feature record of an application repository and to no task or
+  it when filing a top-level record of an application repository, of any kind, and to no task or
   sub-issue; the owner may add or remove it on any record. A labelled top-level record is
   tried once, after its last sub-issue closes, on staging after the owner's deploy where the
   repository has one and on a local run of the integration branch otherwise; the result is a

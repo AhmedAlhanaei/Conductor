@@ -1460,6 +1460,21 @@ class QaRequiredTests(PolicyTest):
         output = self.assertAccepted(fake, APPROVAL_MODE="auto")
         self.assertNotIn("requires QA", output)
 
+    def test_the_label_is_read_on_every_kind_of_record(self):
+        # ADR 0017 decision 1: top-level records of every kind default to the QA label. The
+        # checker reads the label, never the kind: a labelled record that its own pull
+        # request closes is held, and a sub-issue of a labelled parent of that kind is not.
+        for kind in ("kind:bug", "kind:chore", "kind:ops", "kind:security"):
+            with self.subTest(kind=kind):
+                leaf = {42: (ready("qa:required", category=kind), "OPEN")}
+                env = {"OWNER_CATEGORIES": ""}
+                output = self.assertRejected(FakeGitHub(issues=dict(leaf)), "Task #42 requires QA (it carries 'qa:required')", **env)
+                self.assertIn("no QA review of the head counts (none submitted)", output)
+                self.assertAccepted(FakeGitHub(issues=dict(leaf), reviews=[qa_review()]), **env)
+                split = {42: (ready(category=kind), "OPEN"), 7: (["P2", kind, "status:ready", "qa:required"], "OPEN")}
+                output = self.assertAccepted(FakeGitHub(issues=dict(split), parents={42: 7}), APPROVAL_MODE="auto", **env)
+                self.assertNotIn("requires QA", output)
+
     def test_a_labelled_sub_issue_is_held_whether_or_not_its_parent_is_labelled(self):
         # The explicit exception of ADR 0017: the owner's label on a sub-issue is enforced.
         for parent_extra in ((), ("qa:required",)):

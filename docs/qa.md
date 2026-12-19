@@ -9,9 +9,10 @@ would. It reads no diff: that is the Reviewer's work.
 
 A record labelled `qa:required`, in any repository. The label is the one fact to look for.
 
-- **By rule**: a top-level record of an application repository that is `kind:feature`, or
-  a `kind:tracking` parent that holds a `kind:feature` sub-issue. The Planner applies the
-  label to it when filing, and to no task or sub-issue: QA is for the top-level record.
+- **By rule**: every top-level record of an application repository, whatever its kind:
+  `kind:feature`, `kind:bug`, `kind:chore`, `kind:ops`, `kind:security` and a
+  `kind:tracking` parent alike. The Planner applies the label when filing, or at Ready on a
+  record somebody else filed, and to no task or sub-issue: QA is for the top-level record.
 - **QA is needed to close it.** A top-level record labelled `qa:required` is not closed as
   completed before a passing QA result is recorded on it.
 - **By exception**: any record the owner labels, a sub-issue included. The owner may also
@@ -32,6 +33,8 @@ A parent and its sub-issues, as the Planner files them in an application reposit
 | #303 Delete a saved search (sub-issue) | `P2`, `kind:feature`, and `qa:required` added by the owner | task QA on its pull request before merge, by exception; `linked-task` holds it |
 | #310 Export as CSV (top-level, small) | `P2`, `kind:feature`, `qa:required` | one pass after #311 is closed, recorded as a comment on #310 |
 | #311 Export as CSV: the change (the one sub-issue of #310) | `P2`, `kind:feature` | none |
+| #320 Move the test suite to the new runner (top-level) | `P2`, `kind:chore`, `qa:required` | one pass after #321 is closed: see "Work with nothing new to run" |
+| #321 Move the test suite: the change (the one sub-issue of #320) | `P2`, `kind:chore` | none |
 
 ## When
 
@@ -138,6 +141,32 @@ Anything outside the record's scope is a proposal with a suggested priority at t
 the review, not a reason to request changes. A QA pass says the build behaves as the record
 and the smoke list say; it is never the owner's Merge gate and never the Reviewer's review.
 
+## Work with nothing new to run
+
+A top-level record of any kind is in scope, so some passes are for work a user cannot see:
+a chore, a change to the build or to operations, a hardening, a tracking parent of such
+work. QA still tries a running build and reads no diff. For such a record:
+
+1. **Criteria.** Try each criterion that can be observed in something that runs: the build
+   starts as the README says, the job or script the record changed runs and gives the
+   stated result, the setting takes effect, the request that should now be refused is
+   refused. A criterion that names only a test or an inspection of a file is marked
+   `not QA's (test or inspection only)`, with the place its evidence is: the `verify` run or
+   the Reviewer's review of the sub-issue's pull request. QA does not repeat that evidence
+   and does not count it as its own.
+2. **The smoke list.** Run it whole on a build that contains the change. For this kind of
+   work it is the main evidence: the product still does what it did.
+3. **Exploration.** A few minutes around what the change could have disturbed.
+
+The result is `passed` only when something was run and nothing failed: at least the smoke
+list, or one criterion tried in the running build. Where nothing could be run, because every
+criterion is a test or an inspection and the repository has no `docs/features.md`, the
+comment says so and ends `Result: not run`. That is not a pass and it does not let the
+record close: the owner decides, by removing the label from that record or by naming what
+should be run. A pass that needs a deploy, a credential, spending or live input stops for
+the owner, as everywhere; on a `kind:security` record QA tries only what the record's
+criteria describe and probes nothing else.
+
 ## Milestone QA: a parent has no pull request
 
 A parent's work is in its children, and a parent never has a pull request of its own, so
@@ -163,7 +192,7 @@ Exploration
 Findings
 1. <only on a failure: criterion number or feature row>: steps to reproduce; expected; seen.
 
-Result: <passed | failed>
+Result: <passed | failed | not run>
 ```
 
 - `Head:` and `Build:` are the identity of the tested build: which commit, and where it ran.
@@ -175,6 +204,8 @@ Result: <passed | failed>
   `kind:bug`, and the record reads Implement again. After those sub-issues close, and after
   a new deploy where the build is on staging, a new pass runs on the new commit and is a
   new comment; the failed comment is never edited into a pass.
+- **Not run**: nothing could be run (see "Work with nothing new to run"). It is not a pass;
+  the record stays open for the owner's decision.
 - Only the thread that ran the pass writes this comment. Nobody else records a pass, and a
   comment that reports no run of the build is not one.
 - Nothing in GitHub reads this comment or stops the parent from closing without it. It is

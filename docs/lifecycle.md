@@ -155,7 +155,7 @@ Flags are existing labels beside a state, never in place of it. The Implementer 
 | `kind:*` | the type of work, one per record; `kind:security` wins a tie; `kind:tracking` marks a parent that only holds sub-issues | whoever files; corrected at Ready |
 | `agent:*` | which assistant may implement; read once, when work starts; none means any | owner or Planner |
 | `review:required` | adds the review requirement to a record that would not have it | Planner at filing; owner anywhere |
-| `qa:required` | the record's running build is tried and the result starts `QA: <runtime>` (ADR 0015, ADR 0017, [`qa.md`](qa.md)): a native review of the head before merge where the record's own pull request closes it, read by `linked-task`; a comment on a top-level record after its last sub-issue closes, needed before it is closed | Planner at filing, on a top-level feature record of an application repository and on no task or sub-issue; owner anywhere, a sub-issue included |
+| `qa:required` | the record's running build is tried and the result starts `QA: <runtime>` (ADR 0015, ADR 0017, [`qa.md`](qa.md)): a native review of the head before merge where the record's own pull request closes it, read by `linked-task`; a comment on a top-level record after its last sub-issue closes, needed before it is closed | Planner at filing, on every top-level record of an application repository, of any kind, and on no task or sub-issue; owner anywhere, a sub-issue included |
 | `blocked:owner` | Blocked: waiting on the owner, with a comment saying for what. It sits beside the priority, on a leaf or a parent, in any open state | owner or Planner |
 
 Conditions are read from GitHub; nobody sets or clears them.
