@@ -138,7 +138,8 @@ in the text, which satisfies no gate and no review
    The ref after `@` is a tag or a commit SHA, never `main` or another branch: `main` is
    where changes are staged. `v1` moves to a release only after a release candidate tag
    passed on one adopter; an exact tag such as `v1.0.0`, or a SHA, never moves
-   ([ADR 0012](docs/adr/0012-release-step.md)).
+   ([ADR 0012](docs/adr/0012-release-step.md); [ADR 0018](docs/adr/0018-release-test-record.md),
+   proposed and not yet accepted, amends how that test is run and recorded).
 3. In GitHub, repository Settings, Secrets and variables, Actions, Variables: set
    `CONDUCTOR_APPROVAL_MODE` to `manual` or `auto`, and `CONDUCTOR_BACKLOG_REVIEW_ISSUE` to
    the pinned backlog issue if you use the weekly report. `CONDUCTOR_REVIEW_REQUIRED_LABEL`
