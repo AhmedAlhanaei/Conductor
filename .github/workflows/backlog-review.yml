@@ -4,7 +4,9 @@
 # It never creates issues or changes labels. Beside the open tasks it reads pull requests and
 # their reviews (one paginated GraphQL search each for the merged and the open ones, which is
 # what "pull-requests: read" below is for) and lists the merged pull requests nobody has
-# reviewed and the open ones whose head has waited for a review (ADR 0011). A review counts
+# reviewed and the open ones on which no counted review of the current head was found (ADR
+# 0011). For the open ones it states no wait: when a head arrived is not known, so each line
+# gives the opening date only, and the list is what GitHub returned in this run. A review counts
 # as `linked-task` counts it: submitted, by an owner, member, collaborator or bot, and, from
 # the pull request author's own login, only when its text starts with "Reviewer: <runtime>".
 # A last section, "Found and left, not yet triaged", reads the bodies and comments of the pull
@@ -78,12 +80,12 @@ jobs:
           PULLS = """
           query($q: String!, $endCursor: String) {
             search(query: $q, type: ISSUE, first: 50, after: $endCursor) {
+              issueCount
               pageInfo { hasNextPage endCursor }
               nodes { ... on PullRequest {
-                number title createdAt mergedAt isDraft headRefOid
+                number title url createdAt mergedAt isDraft headRefOid
                 author { login }
-                commits(last: 1) { nodes { commit { committedDate } } }
-                reviews(first: 100) { nodes { state body authorAssociation author { login __typename } commit { oid } } }
+                reviews(first: 100) { pageInfo { hasNextPage } nodes { state body authorAssociation author { login __typename } commit { oid } } }
               } }
             }
           }"""
@@ -93,12 +95,28 @@ jobs:
               # report's section instead of ending the run before the report is written.
               run = subprocess.run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={PULLS}", "-f", f"q=repo:{repo} is:pr {search}"],
                                    capture_output=True, text=True)
+              # Beside the pull requests it returns the signs that the answer is capped or partial:
+              # a further page gh did not read, more results reported than received, an empty entry.
               if run.returncode:
-                  return None, f"could not be read (gh api graphql exit {run.returncode}): {run.stderr.strip() or run.stdout.strip() or 'no output'}"
+                  return None, f"could not be read (gh api graphql exit {run.returncode}): {run.stderr.strip() or run.stdout.strip() or 'no output'}", []
               try:
-                  return [node for page in json.loads(run.stdout) for node in page["data"]["search"]["nodes"] if node], None
+                  pages = [page["data"]["search"] for page in json.loads(run.stdout)]
+                  nodes = [node for page in pages for node in page["nodes"]]
               except (ValueError, TypeError, KeyError, AttributeError) as error:
-                  return None, f"could not be parsed ({type(error).__name__}: {error})"
+                  return None, f"could not be parsed ({type(error).__name__}: {error})", []
+              signs = []
+              last = pages[-1] if pages else {}
+              if not pages or (last.get("pageInfo") or {}).get("hasNextPage") is not False:
+                  signs.append("the search has a further page that was not read, or did not say whether it has one")
+              reported = last.get("issueCount")
+              if not isinstance(reported, int):
+                  signs.append("the search did not report its number of results")
+              elif reported != len(nodes):
+                  signs.append(f"the search reports {reported} results and {len(nodes)} were received")
+              empty = sum(1 for node in nodes if not node)
+              if empty:
+                  signs.append(f"{empty} entries of the search came back empty in place of a pull request")
+              return [node for node in nodes if node], None, signs
 
           def reviews_that_count(pull):
               author = ((pull.get("author") or {}).get("login") or "").lower()
@@ -309,27 +327,46 @@ jobs:
 
           failed = False
           cutover = moment(REVIEW_CUTOVER)
-          merged, problem = pulls(f"is:merged merged:>={cutover.date()}")
+          merged, problem, _ = pulls(f"is:merged merged:>={cutover.date()}")
           if problem:
               failed, unread = True, [f"merged pull requests {problem}"]
           else:
               merged = sorted((pull for pull in merged if pull.get("mergedAt") and moment(pull["mergedAt"]) >= cutover), key=lambda pull: pull["mergedAt"])
               unread = [f"#{pull['number']} {pull['title']} (merged {moment(pull['mergedAt']).date()})" for pull in merged if not reviews_that_count(pull)]
-          opened, problem = pulls("is:open")
+          # Open pull requests on which no counted review of the current head was found (Conductor
+          # #192). GitHub documents no source that proves when a head reached a pull request, so no
+          # wait is computed and no stale period applies here: each line gives the opening date, as
+          # the opening and nothing else, and the list is only what GitHub returned in this run.
+          opened, problem, signs = pulls("is:open")
+          open_link = f"{os.environ.get('GITHUB_SERVER_URL') or 'https://github.com'}/{repo}/pulls?q=is:pr+is:open"
           if problem:
-              failed, waiting = True, [f"open pull requests {problem}"]
+              failed, signs, unreviewed = True, [f"the search {problem}"], [f"open pull requests {problem}"]
           else:
-              waiting = []
-              for pull in sorted(opened, key=lambda pull: pull["number"]):
+              unreviewed = []
+              def opening(pull):
+                  try:
+                      return moment(pull["createdAt"])
+                  except (KeyError, TypeError, ValueError, AttributeError):
+                      return None
+              for pull in sorted(opened, key=lambda pull: (opening(pull) is None, opening(pull) or now, pull.get("number") or 0)):
                   head = (pull.get("headRefOid") or "").lower()
-                  if any(((review.get("commit") or {}).get("oid") or "").lower() == head for review in reviews_that_count(pull)):
+                  reviews = pull.get("reviews") if isinstance(pull.get("reviews"), dict) else {}
+                  missing = ([] if head else ["head SHA"]) + ([] if isinstance(reviews.get("nodes"), list) else ["reviews"])
+                  if head and any(((review.get("commit") or {}).get("oid") or "").lower() == head for review in reviews_that_count(pull)):
                       continue
-                  # The head has waited since the pull request opened or since its last commit
-                  # was made, whichever is later.
-                  commits = ((pull.get("commits") or {}).get("nodes") or [])
-                  since = max([moment(pull["createdAt"])] + [moment(node["commit"]["committedDate"]) for node in commits])
-                  if now - since > stale_after:
-                      waiting.append(f"#{pull['number']} {pull['title']} (head {head[:7]} unreviewed for {(now - since).days} days" + (", draft" if pull.get("isDraft") else "") + ")")
+                  more = (reviews.get("pageInfo") or {}).get("hasNextPage")
+                  opened_at = opening(pull)
+                  name = (f"[#{pull.get('number')}]({pull['url']})" if pull.get("url") else f"#{pull.get('number')}") + f" {pull.get('title') or ''}"
+                  unreviewed.append(f"{name} (head {head[:7] or 'unknown'}: arrival unknown; "
+                                    + (f"pull request opened {opened_at.date()}, {(now - opened_at).days} days open" if opened_at else "pull request opening date not returned")
+                                    + (", draft" if pull.get("isDraft") else "")
+                                    + (f"; not verified: {' and '.join(missing)} missing" if missing else
+                                       "; reviews not fully read: a review of this head may exist" if more is True else
+                                       "; not verified: the reviews did not say whether they have a further page" if more is not False else "")
+                                    + ")")
+          unreviewed_note = ("This list reflects only what GitHub returned in this run and may be incomplete. "
+                             + ("It is incomplete or unverified: " + "; ".join(signs) + ". " if signs else "No sign of incompleteness was detected, which is not proof of completeness. ")
+                             + f"Manual path: [open pull requests]({open_link}).")
 
           # Found and left, not yet triaged (Conductor #189). Report only: nothing below sets a
           # failing exit status, and what could not be read is named in the section.
@@ -453,7 +490,8 @@ jobs:
           section("Tracking records: confirm open children remain", tracking_list)
           section(f"Assigned but silent for more than {2 * stale_after.days} days (stale or unknown, not proof of abandonment)", stale_owner)
           section(f"Merged since {cutover.date()} with no review: merged unread, for a Reviewer on another runtime to read", unread)
-          section(f"Open pull requests whose head has had no review for more than {stale_after.days} days", waiting)
+          lines.extend(["## Open pull requests on which no counted review of the current head was found (head arrival unknown; not a staleness list)", "",
+                        unreviewed_note, ""] + ([f"- {item}" for item in unreviewed] or ["- none found in the returned data"]) + [""])
           closing_line = "Anything arising from this report is filed as a record in Triage, or as a sub-issue of the open record it belongs to. Filing needs no approval; Ready, Merge and Reject stay the owner's."
 
           def render(form):
