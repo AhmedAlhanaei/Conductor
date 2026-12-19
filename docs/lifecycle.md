@@ -66,7 +66,7 @@ counts on every issue as `sub_issues_summary`. Rejected is reachable from any st
 | --- | --- | --- |
 | Triage, Ready | as a leaf; a Ready record with no sub-issues is waiting to be split or started | as a leaf, with no sub-issue yet |
 | Implement | its sub-issues | open, at least one sub-issue open |
-| Review | a check of the whole outcome against the parent's own criteria | open, every sub-issue closed |
+| Review | a check of the whole outcome against the parent's own criteria and, on a `qa:required` parent, its QA pass | open, every sub-issue closed |
 | Done, Rejected | nothing | as a leaf, by close reason |
 
 ## Who moves each state
@@ -121,7 +121,10 @@ unfinished children are Rejected.
 
 1. The last sub-issue closes and the parent reads Review, with no write by anyone.
 2. The parent is checked against its own success criteria: by a Reviewer on another
-   runtime when it carries `review:required`, by the Planner otherwise.
+   runtime when it carries `review:required`, by the Planner otherwise. A parent labelled
+   `qa:required` also has its QA pass here, on staging after the owner's deploy or on a
+   local run of the integration branch, recorded as one comment on the parent (ADR 0017,
+   [`qa.md`](qa.md)); a failure is a finding, and the parent is not closed before a pass.
 3. A finding becomes a new sub-issue, and the parent reads Implement again.
 4. Otherwise the Planner posts the closing report as the closing comment: every child with
    its pull request and merge SHA, one row per success criterion with its evidence, and
@@ -152,7 +155,7 @@ Flags are existing labels beside a state, never in place of it. The Implementer 
 | `kind:*` | the type of work, one per record; `kind:security` wins a tie; `kind:tracking` marks a parent that only holds sub-issues | whoever files; corrected at Ready |
 | `agent:*` | which assistant may implement; read once, when work starts; none means any | owner or Planner |
 | `review:required` | adds the review requirement to a record that would not have it | Planner at filing; owner anywhere |
-| `qa:required` | the record's running build is tried before merge and the result is a native review starting `QA: <runtime>` (ADR 0015, [`qa.md`](qa.md)); not read by `linked-task` until #180 | Planner at filing, on every `kind:feature` record of an application repository; owner anywhere |
+| `qa:required` | the record's running build is tried and the result starts `QA: <runtime>` (ADR 0015, ADR 0017, [`qa.md`](qa.md)): a native review of the head before merge where the record's own pull request closes it, read by `linked-task`; a comment on a top-level record after its last sub-issue closes, needed before it is closed | Planner at filing, on every top-level record of an application repository, of any kind, and on no task or sub-issue; owner anywhere, a sub-issue included |
 | `blocked:owner` | Blocked: waiting on the owner, with a comment saying for what. It sits beside the priority, on a leaf or a parent, in any open state | owner or Planner |
 
 Conditions are read from GitHub; nobody sets or clears them.
@@ -162,7 +165,7 @@ Conditions are read from GitHub; nobody sets or clears them.
 | Owner-only | priority above the cap, or an owner-only category | the owner readies |
 | Review pending | merged pull request with no native review, on a record that did not require one | a Reviewer on another runtime |
 | Waiting for a reviewer | open pull request with no review of the head for longer than a set number of days | the Planner asks a Reviewer |
-| Waiting for QA | open pull request closing a `qa:required` record with no QA review of the head | a QA thread on a runtime other than the Implementer's |
+| Waiting for QA | open pull request closing a `qa:required` record with no QA review of the head; or a `qa:required` parent in Review with no passing QA comment on a commit that holds every child's merge | a QA thread on a runtime other than the Implementer's |
 | Reverted | open record with a merged pull request and no open one, once someone reopens it | owner, or Planner in `auto`, reopens; GitHub does not |
 | Has Rejected children | sub-issues closed as not planned | the Planner names them in the closing report |
 

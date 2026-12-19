@@ -37,13 +37,18 @@ A session holds one role at a time.
   findings as a native GitHub review of the head. Never pushes to the branch. Runs on a
   different runtime than the one the pull request names as the Implementer's (a Codex or
   Gemini review of a Claude pull request, a Claude Reviewer thread of a Codex one).
-- QA (a separate thread, only where a record is in scope; ADR 0015): tries the running build
-  of a pull request head before merge and submits a native GitHub review that starts
-  `QA: <runtime>`, on a runtime other than the Implementer's; never pushes. In scope: a record
-  labelled `qa:required`, which the Planner applies when filing every `kind:feature` record
-  of an application repository and the owner may add or remove; Conductor's own records have
-  none. Before a release tag, release QA runs the whole of `docs/features.md` on the
-  candidate. The parts of a pass and the form of its review: `docs/qa.md`.
+- QA (a separate thread, only where a record is in scope; ADR 0015, ADR 0017): tries the
+  running build and records a result that starts `QA: <runtime>`, on a runtime other than the
+  Implementer's; never pushes. In scope: a record labelled `qa:required`. The Planner applies
+  it when filing a top-level record of an application repository, of any kind, and to no task or
+  sub-issue; the owner may add or remove it on any record. A labelled top-level record is
+  tried once, after its last sub-issue closes, on staging after the owner's deploy where the
+  repository has one and on a local run of the integration branch otherwise; the result is a
+  comment on the record, and the record is not closed before a pass. A labelled record that
+  its own pull request closes is tried on that head before merge, as a native GitHub review.
+  Conductor's own records have none. Before a release tag, release QA runs the whole of
+  `docs/features.md` on the candidate. The parts of a pass and the form of its result:
+  `docs/qa.md`.
 
 Delegating a bounded piece to a sub-agent or another assistant never transfers ownership or
 the role; the result returns through the delegating session and is verified before it is

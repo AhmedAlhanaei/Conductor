@@ -1442,6 +1442,63 @@ class QaRequiredTests(PolicyTest):
         output = self.assertAccepted(self._fake(labels=ready(category="kind:feature")))
         self.assertNotIn("QA", output)
 
+    def test_an_unlabelled_sub_issue_of_a_qa_parent_needs_no_qa_review(self):
+        # ADR 0017: QA is for the top-level record after its milestone. The parent's label
+        # holds back no sub-issue's pull request; the parent's pass is a comment on it.
+        parent = ["P2", "kind:feature", "status:ready", "qa:required"]
+        fake = FakeGitHub(issues={42: (ready(category="kind:feature"), "OPEN"), 7: (parent, "OPEN")}, parents={42: 7})
+        output = self.assertAccepted(fake, APPROVAL_MODE="auto")
+        self.assertIn("Parent #7 of task #42 is open", output)
+        self.assertNotIn("requires QA", output)
+        self.assertNotIn("QA review", output)
+
+    def test_the_one_sub_issue_of_a_labelled_tracking_parent_needs_no_qa_review(self):
+        # ADR 0017 points 6 and 9: a top-level record keeps its work in sub-issues, a small
+        # one in a single sub-issue, so the record stays open for the later pass.
+        parent = ["kind:tracking", "status:ready", "qa:required"]
+        fake = FakeGitHub(issues={42: (ready(category="kind:feature"), "OPEN"), 7: (parent, "OPEN")}, parents={42: 7})
+        output = self.assertAccepted(fake, APPROVAL_MODE="auto")
+        self.assertNotIn("requires QA", output)
+
+    def test_the_label_is_read_on_every_kind_of_record(self):
+        # ADR 0017 decision 1: top-level records of every kind default to the QA label. The
+        # checker reads the label, never the kind: a labelled record that its own pull
+        # request closes is held, and a sub-issue of a labelled parent of that kind is not.
+        for kind in ("kind:bug", "kind:chore", "kind:ops", "kind:security"):
+            with self.subTest(kind=kind):
+                leaf = {42: (ready("qa:required", category=kind), "OPEN")}
+                env = {"OWNER_CATEGORIES": ""}
+                output = self.assertRejected(FakeGitHub(issues=dict(leaf)), "Task #42 requires QA (it carries 'qa:required')", **env)
+                self.assertIn("no QA review of the head counts (none submitted)", output)
+                self.assertAccepted(FakeGitHub(issues=dict(leaf), reviews=[qa_review()]), **env)
+                split = {42: (ready(category=kind), "OPEN"), 7: (["P2", kind, "status:ready", "qa:required"], "OPEN")}
+                output = self.assertAccepted(FakeGitHub(issues=dict(split), parents={42: 7}), APPROVAL_MODE="auto", **env)
+                self.assertNotIn("requires QA", output)
+
+    def test_a_labelled_sub_issue_is_held_whether_or_not_its_parent_is_labelled(self):
+        # The explicit exception of ADR 0017: the owner's label on a sub-issue is enforced.
+        for parent_extra in ((), ("qa:required",)):
+            parent = ["P2", "kind:feature", "status:ready", *parent_extra]
+            issues = {42: (ready("qa:required", category="kind:feature"), "OPEN"), 7: (parent, "OPEN")}
+            output = self.assertRejected(FakeGitHub(issues=dict(issues), parents={42: 7}), "no QA review of the head counts (none submitted)", APPROVAL_MODE="auto")
+            self.assertIn("Task #42 requires QA (it carries 'qa:required')", output)
+            self.assertAccepted(FakeGitHub(issues=dict(issues), parents={42: 7}, reviews=[qa_review()]), APPROVAL_MODE="auto")
+
+    def test_an_unlabelled_sub_issue_still_needs_the_review_its_record_requires(self):
+        # Review is a separate gate and does not move with the QA default.
+        parent = ["P2", "kind:feature", "status:ready", "qa:required"]
+        issues = {42: (ready("review:required", category="kind:feature"), "OPEN"), 7: (parent, "OPEN")}
+        output = self.assertRejected(FakeGitHub(issues=dict(issues), parents={42: 7}), "requires a review (it carries 'review:required')", APPROVAL_MODE="auto")
+        self.assertNotIn("requires QA", output)
+        self.assertRejected(FakeGitHub(issues=dict(issues), parents={42: 7}, reviews=[qa_review()]), "requires a review (it carries 'review:required')", APPROVAL_MODE="auto")
+        self.assertAccepted(FakeGitHub(issues=dict(issues), parents={42: 7}, reviews=[review()]), APPROVAL_MODE="auto")
+
+    def test_a_labelled_top_level_record_closed_by_its_own_pull_request_is_held(self):
+        fake = self._fake()
+        self.assertRejected(fake, "Task #42 requires QA (it carries 'qa:required')")
+        self.assertIn(["gh", "api", "repos/owner/repo/issues/42/parent"], fake.calls)
+        self.assertAccepted(self._fake([qa_review()]))
+
     def test_all_features_rule_off_by_default_and_on_when_true(self):
         labels = ready(category="kind:feature")
         self.assertAccepted(self._fake(labels=labels))

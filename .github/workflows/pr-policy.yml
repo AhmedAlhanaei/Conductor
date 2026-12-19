@@ -84,10 +84,15 @@
 #                               changes nothing
 #   CONDUCTOR_QA_REQUIRED_LABEL default "qa:required" (ADR 0015, #180). A task carrying it
 #                               needs a QA review of the head, besides any review the
-#                               task needs
+#                               task needs. Only the task the pull request closes is
+#                               read: the label on a parent holds back no sub-issue's
+#                               pull request (ADR 0017: a parent is tried once, after its
+#                               last sub-issue closes, and that pass is a comment on the
+#                               parent which this check does not read)
 #   CONDUCTOR_QA_ALL_FEATURES   default unset (off). "true" makes every task in the
 #                               feature category (the category prefix plus "feature") need
-#                               a QA review of the head, with or without the QA label
+#                               a QA review of the head, with or without the QA label:
+#                               the rule before ADR 0017, kept as a repository's choice
 #   CONDUCTOR_ASSISTANT_PRIORITY_CAP
 #                               default unset (no cap). In auto (ADR 0008), the highest
 #                               priority an assistant may ready: a closed task whose priority

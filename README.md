@@ -50,16 +50,23 @@ Reviewer (a separate thread on a different runtime, advisory unless the record c
 ([Roles](AGENTS.md#roles), [ADR 0007](docs/adr/0007-review-gate.md),
 [ADR 0009](docs/adr/0009-grok-mode.md)).
 
-**QA, where a record needs it.** A record labelled `qa:required`, which every `kind:feature`
-record of an application repository gets when it is filed, has its running build tried on
-the pull request before merge by a thread on another runtime: each acceptance criterion by
-hand, the smoke list in the repository's `docs/features.md`, a few minutes of exploration.
-The result is a native review that starts `QA: <runtime>`. Before a release tag the whole
-list is run on the candidate, and the tag carries a changelog of the merged `kind:feature`
-records. `linked-task` holds the merge of such a record until its head has a QA review that
-does not request changes, separate from any Reviewer's review (#180); Conductor's own records have
-no QA ([`docs/qa.md`](docs/qa.md), [`docs/features-template.md`](docs/features-template.md),
-[ADR 0015](docs/adr/0015-qa-and-feature-list.md)).
+**QA, where a record needs it.** A record labelled `qa:required` has its running build tried
+by a thread on another runtime: each acceptance criterion by hand, the smoke list in the
+repository's `docs/features.md`, a few minutes of exploration. By rule that is the top-level
+record after its milestone, not every task: a top-level record of an application
+repository, of any kind, gets the label when it is filed and its tasks and sub-issues do not. It is tried
+once, after its last sub-issue closes: on staging after the owner's deploy where the
+repository has one, on a local run of the integration branch otherwise. The result is a
+comment on the record that starts `QA: <runtime>`, and the record is not closed before a
+pass. The owner may label any other record, a
+sub-issue included; a labelled record that its own pull request closes is tried on that head
+before merge, the result is a native review that starts `QA: <runtime>`, and `linked-task`
+holds the merge until the head has a QA review that does not request changes, separate from
+any Reviewer's review (#180). Before a release tag the whole list is run on the candidate,
+and the tag carries a changelog of the merged `kind:feature` records. Conductor's own records
+have no QA ([`docs/qa.md`](docs/qa.md), [`docs/features-template.md`](docs/features-template.md),
+[ADR 0015](docs/adr/0015-qa-and-feature-list.md),
+[ADR 0017](docs/adr/0017-milestone-qa.md)).
 
 **Two checks.** `linked-task` ([`pr-policy.yml`](.github/workflows/pr-policy.yml)) refuses a
 pull request unless it closes exactly one open task that is Ready, carries one priority and
@@ -127,7 +134,8 @@ in the text, which satisfies no gate and no review
    ADR 0007); leave it unset to keep the default.
    `CONDUCTOR_QA_REQUIRED_LABEL` renames the label that adds the QA requirement (default
    `qa:required`, ADR 0015), and `CONDUCTOR_QA_ALL_FEATURES` set to `true` (default unset:
-   off) makes every `kind:feature` task need a QA review of the head without the label.
+   off) makes every `kind:feature` task need a QA review of the head without the label, which
+   is the rule before ADR 0017 and a repository's own choice since.
    In `auto`, `CONDUCTOR_ASSISTANT_PRIORITY_CAP` (default unset: no cap) is the highest
    priority an assistant may ready, `CONDUCTOR_OWNER_CATEGORIES` (default unset: none) lists
    the categories only the owner readies, and `CONDUCTOR_OWNER_LOGIN` (default the repository
@@ -287,7 +295,8 @@ that breaks the rule; the record, the pull request and the review are where it s
 | No deploy, spend, credential or access change, non-public data, publishing outside GitHub, account rotation or credentials in files | Trust only |
 | Nothing starts on a Parked or Closed project, or on a record that is not Ready | Trust only at the start; `linked-task` stops the pull request of a record that is not Ready |
 | Where the actor matters, a write goes through the assistant's verified App; a write through another account credits the assistant in its text; a credit satisfies no gate | The App workflows (`codex-planner-comment.yml`, `claude-identity.yml`) fail unless GitHub names the App's bot as author, and `linked-task` reads the actor of an owner Ready and the author of a required review. The credit, and which assistant composed a write made under the owner's login: trust only |
-| QA of the running build before merge on a `qa:required` record; the `docs/features.md` row updated by a pull request that adds or changes a feature; release QA and the changelog (ADR 0015) | Trust only; `linked-task` reads the label from #180 |
+| QA of the running build on a `qa:required` record: before merge where its own pull request closes it; on a top-level record after its last sub-issue closes, and before it is closed (ADR 0015, ADR 0017) | `linked-task` holds the pull request that closes a labelled record until its head has a QA review (#180). A top-level record's pass, recorded as a comment on it, and not closing before one: trust only |
+| The Planner labels every top-level record of an application repository, of any kind, and no task or sub-issue; the `docs/features.md` row updated by a pull request that adds or changes a feature; release QA and the changelog (ADR 0015, ADR 0017) | Trust only |
 | Scheduled checks only when asked and read-only, apart from the auto-start check and its limits (ADR 0013); a record that must wait carries the native "Blocked by" link; say what is missing and stop | Trust only |
 
 ## Status
@@ -323,5 +332,6 @@ and anything that would need a generator, a runtime or a second copy of the rule
 | `docs/lifecycle.md` | Reference for the states of a record; the page governs. |
 | `docs/adr/0014-shared-context-kit.md` | The shared-context kit: `fleet-context/` holds a public placeholder template of the assistants' operating guide, memory policy and fleet skills; the private knowledge base holds the real values and is authoritative. |
 | `docs/adr/0015-qa-and-feature-list.md` | The QA step and the per-repository feature list: what a pass covers, which records are in scope, who runs it and when, and the release changelog. |
-| `docs/qa.md` | Reference for a QA pass: its three parts, where the build runs, the exact form of a QA review, release QA and the changelog search. |
+| `docs/adr/0017-milestone-qa.md` | QA by rule is for the top-level record after its milestone, not for every task: who labels, when and on which build it is tried, where the result is recorded, that the record does not close before a pass, and what stays as it was. |
+| `docs/qa.md` | Reference for a QA pass: which records, its three parts, where the build runs, the exact form of a QA review and of a parent's QA comment with a worked example, release QA and the changelog search. |
 | `docs/features-template.md` | The table an application repository copies to `docs/features.md`: feature, smoke steps, record and pull request, last QA pass. It is also that repository's smoke list. |

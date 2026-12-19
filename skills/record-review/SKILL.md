@@ -44,7 +44,8 @@ record and the platform do.
    request. Check each of the parent's criteria against what is on the integration branch,
    and report in one comment on #n. Propose each finding there as a new sub-issue: title,
    the criterion it fails, the evidence. Filing, readying and closing stay with the Planner
-   and the owner.
+   and the owner. Where the parent carries `qa:required`, say whether a QA comment on it
+   passes a commit that holds every child's merge; running that pass is QA's work.
 
 Refuse, whoever asks: pushing to the branch or fixing a finding yourself; editing the pull
 request's title or body; merging or arming auto-merge; applying or removing a label,
