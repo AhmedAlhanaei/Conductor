@@ -113,12 +113,13 @@ covers unless its scope or risk changed.
 
 - Every change starts from a record: an issue filed with a title and the form's first two
   headings, Problem and Parent task. Before Ready it carries exactly one priority (`P0` to
-  `P3`, always), exactly one category (`kind:*`) and the Ready facts under the form's other
-  headings: Bounded outcome; Acceptance criteria, with the test or inspection for each;
-  Non-goals and dependencies; Allowed paths, services and actions, with data classification,
-  environment and budget; Stop conditions; and on a parent, Success criteria (parent only),
-  each with how it will be checked. An assistant filing through the API writes the same
-  headings. A plan agreed in chat is not a record.
+  `P3`), always, except a tracking parent (`kind:tracking`), which carries none; exactly one
+  category (`kind:*`); and the Ready facts under the form's other headings: Bounded outcome;
+  Acceptance criteria, with the test or inspection for each; Non-goals and dependencies;
+  Allowed paths, services and actions, with data classification, environment and budget;
+  Stop conditions; and on a parent, Success criteria (parent only), each with how it will be
+  checked. An assistant filing through the API writes the same headings. A plan agreed in
+  chat is not a record.
 - A record has one state (ADR 0011). The state names the work the record waits for and is
   read from GitHub by an ordered rule, first match wins; nobody writes it. Leaf: closed as
   completed is Done; closed as not planned or duplicate is Rejected; an open pull request that
