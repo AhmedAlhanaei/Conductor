@@ -17,6 +17,10 @@
   its own caller, `linked-task.yml`, at the pull request's own commit, and reports
   `linked-task / linked-task` like an adopter; `pr-policy.yml` has no direct trigger. `ci.yml`
   is still triggered directly and `verify` keeps its name
+- Amended by: #191: a caller also needs `actions: write`, which the check uses for one call,
+  the re-run of its own `pull_request` run when a review is submitted, dismissed or edited
+  (#142). The caller block below predates it; the README adoption step shows the current
+  caller and says what the permission allows
 - Roles: spike run and this record written by the Implementer (a project thread)
 
 ## Context
