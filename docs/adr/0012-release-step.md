@@ -14,6 +14,10 @@
 - Amended by: ADR 0015 (2026-12-05): an application repository runs release QA, the whole
   of its `docs/features.md`, on the release candidate before the release tag; every release
   tag carries a changelog of the merged `kind:feature` records
+- Amended by: ADR 0018, proposed and not in force until the owner accepts it (#197): a
+  fourth checklist item for the review path; the test pull request names a per-release
+  release-test record and is closed unmerged; promotion from `'v1-rc1^{commit}'`; the first
+  release recorded on `3d27c9b`, where the tags are, not `79613a7`
 - Roles: questions put by the Planner (the project coordinator); this record written by the
   Implementer (a project thread)
 
