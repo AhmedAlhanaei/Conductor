@@ -198,8 +198,12 @@ At `main` ca08a55. Each line changes when its record merges; this section is the
 4. **Who applies `status:ready` to a top-level record** on the owner's words. A session
    has since 2026-11-20; the page does not say so consistently.
 
-The four above are the owner's to decide. Not tested, so `unknown`: whether a native review
-can be submitted on a merged pull request ("review pending" cannot clear without it);
-whether `grok-conductor[bot]` can submit a review or be a requested reviewer; which of two
+The four above are the owner's to decide. Not tested, so `unknown`: whether
+`grok-conductor[bot]` can submit a review or be a requested reviewer; which of two
 `linked-task` results on one head the required check honours; whether the `review:none`
 search drops a pull request after a comment-only review.
+
+Observed once, and not a statement of what GitHub guarantees: on pull request 140, merged
+on 2026-11-23, GitHub accepted a native comment review of the head on 2026-11-28 (the
+advisory review after a merge, which clears "review pending"), and no `linked-task` run
+was found for it among that day's review runs; why none appeared was not established.
