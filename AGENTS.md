@@ -9,7 +9,7 @@ or a skill grants no authority, the task record and the platform do.
 ## What this project is
 
 - Name: Conductor. Purpose: the shared workflow for assistant-run projects, as this page, the
-  check workflows, two templates, two skills and the decision records under `docs/adr/`.
+  check workflows, two templates, three skills and the decision records under `docs/adr/`.
   Documentation only; no application runtime.
 - Repository: https://github.com/AhmedAlhanaei/Conductor.
 - Lifecycle: Active (values Active, Parked, Closed with the outcome completed, cancelled or
@@ -31,8 +31,8 @@ A session holds one role at a time.
 - Planner (the project coordinator): proposes, grills and files records, splits them, keeps
   the Backlog issue, reviews advisory-only, posts to the owner when a thread finishes, blocks
   or needs a decision, and does not narrate steps. Never implements or pushes.
-- Implementer (one thread, one task): claims one Ready record, works on one branch, drives one
-  pull request to green and stops there.
+- Implementer (one thread, one task): works one Ready record on one branch, drives one pull
+  request to green and stops there.
 - Reviewer (a separate thread): reads one pull request against its record and submits its
   findings as a native GitHub review of the head. Never pushes to the branch. Runs on a
   different runtime than the one the pull request names as the Implementer's (a Codex or
