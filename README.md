@@ -122,6 +122,19 @@ in the text, which satisfies no gate and no review
    `actions: write` is for one call: when a review is submitted, dismissed or edited on a
    task that requires one, the check re-runs its own run of the `pull_request` event on that
    head, which is the run the merge follows. Without it a review is read but someone must re-run the check.
+   The permission allows more than that one call. For `GITHUB_TOKEN`, GitHub's
+   [workflow syntax reference](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)
+   describes the `actions` scope as working with GitHub Actions, with cancelling a workflow
+   run as its example, and its
+   [`GITHUB_TOKEN` page](https://docs.github.com/en/actions/concepts/security/github_token)
+   says that `workflow_dispatch` and `repository_dispatch` events create workflow runs even
+   when triggered with that token; neither lists the endpoints the scope opens. For GitHub
+   App tokens,
+   [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps)
+   lists at Actions write level, for example, cancelling a run, deleting a run, its logs, an
+   artifact or caches, creating a `workflow_dispatch` event, and enabling or disabling a
+   workflow. Those examples are not tested with `GITHUB_TOKEN` here: the only call this
+   repository has shown with it is the re-run (#142).
    The ref after `@` is a tag or a commit SHA, never `main` or another branch: `main` is
    where changes are staged. `v1` moves to a release only after a release candidate tag
    passed on one adopter; an exact tag such as `v1.0.0`, or a SHA, never moves
