@@ -62,6 +62,9 @@ report: this skill posts no milestone, claim or release comment.
    every fact read from GitHub. A pull request is accepted (merged and not reverted within
    14 days), closed unmerged, reverted or pending; only a record is Rejected. In approval
    mode `auto` the Planner then closes the parent as completed; in `manual` the owner does.
+   A parent labelled `qa:required` gets no closing report before a QA comment on it ends
+   `Result: passed` for a commit that holds every child's merge (`docs/qa.md`); name that
+   comment and its `Head:` under Verification evidence.
 
    ```
    **Closing report.** Planner on <runtime>, <reference>, <UTC time>.

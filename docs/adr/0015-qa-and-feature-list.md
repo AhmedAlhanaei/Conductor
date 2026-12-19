@@ -11,6 +11,10 @@
   candidate before its tag, and a release tag carries a changelog of the merged
   `kind:feature` records. ADR 0011, in one point: a record in scope has a second review of
   the head, the QA review; the states and who moves them do not change
+- Amended by: ADR 0017 (2026-12-19): by rule QA is for the top-level record after its
+  milestone, not for every feature task or sub-task (decisions 3, 4 and 8); a parent's pass
+  runs on the integration branch after its last sub-issue closes and is recorded as a
+  comment on the parent; the explicit label, review and verification are unchanged
 - Roles: decisions grilled by the Planner (project thread "Define QA and feature tracking");
   this record written by the Implementer (a project thread)
 
