@@ -6,6 +6,7 @@ root:
 
     python3 -m unittest discover -s tests -p 'test_*.py'
 """
+import base64
 import contextlib
 import datetime
 import io
@@ -33,7 +34,12 @@ DEFAULT_ENV = {
     "READY_LABEL": "status:ready",
     "STALE_DAYS": "7",
     "REVIEW_ISSUE": "",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "77",
 }
+RUN_LINK = "https://github.com/owner/repo/actions/runs/77"
+SEARCH_LINK = "https://github.com/owner/repo/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-11-28T18%3A17%3A00Z"
+NOT_CLEARED = "not cleared"
 
 
 def embedded_script():
@@ -76,18 +82,65 @@ def pull(number, *reviews, merged=None, created=30, committed=None, draft=False,
             "reviews": {"nodes": list(reviews)}}
 
 
+def token(text, occurrence=1):
+    """The binding token of a normalized text, built here and not by the workflow."""
+    return base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("=") + f".{occurrence}"
+
+
+def body_with(*items, closes=5):
+    return f"## Task\n\nCloses #{closes}\n\n## Found and left\n\n" + "".join(f"- {item}\n" for item in items)
+
+
+def comment(*rows, association="OWNER", kind="User"):
+    return {"body": "\n".join(rows), "authorAssociation": association, "author": {"login": "someone", "__typename": kind}}
+
+
+def triaged(*rows, **who):
+    return comment("Found and left: triaged", *rows, **who)
+
+
+def found_pull(number, body, *comments, merged=None, title="A change", total=None, more=False):
+    return {"number": number, "title": title, "url": f"https://github.com/owner/repo/pull/{number}",
+            "mergedAt": merged or days_ago(1), "body": body,
+            "comments": {"totalCount": len(comments) if total is None else total, "pageInfo": {"hasNextPage": more},
+                         "nodes": list(comments)}}
+
+
 class FakeGitHub:
-    def __init__(self, issues=(), merged=(), opened=()):
+    def __init__(self, issues=(), merged=(), opened=(), found=(), found_reported=None, found_stops_at=None,
+                 found_page_info=True, comment_fails=False):
         self.issues, self.merged, self.opened = list(issues), merged, opened
-        self.calls, self.comments = [], []
+        self.found, self.found_reported, self.found_stops_at = found, found_reported, found_stops_at
+        self.found_page_info, self.comment_fails = found_page_info, comment_fails
+        self.calls, self.comments, self.events, self.summary = [], [], [], ""
+
+    def found_page(self, command):
+        """One page of 50 of the "Found and left" search, which the report reads page by page."""
+        if isinstance(self.found, str):
+            return subprocess.CompletedProcess(command, 1, "", self.found)
+        start = next((int(argument.split("=")[1]) for argument in command if argument.startswith("endCursor=")), 0)
+        if self.found_stops_at is not None and start >= self.found_stops_at:
+            return subprocess.CompletedProcess(command, 1, "", "HTTP 502")
+        entries = list(self.found)
+        more = start + 50 < len(entries)
+        search = {"issueCount": len(entries) if self.found_reported is None else self.found_reported,
+                  "nodes": entries[start:start + 50]}
+        if self.found_page_info:
+            search["pageInfo"] = {"hasNextPage": more, "endCursor": str(start + 50) if more else None}
+        return subprocess.CompletedProcess(command, 0, json.dumps({"data": {"search": search}}), "")
 
     def __call__(self, command, **kwargs):
         self.calls.append(list(command))
         if command[:3] == ["gh", "issue", "list"]:
             return subprocess.CompletedProcess(command, 0, json.dumps(self.issues), "")
         if command[:3] == ["gh", "issue", "comment"]:
+            self.events.append("comment attempted")
+            if self.comment_fails:
+                return subprocess.CompletedProcess(command, 1, "", "HTTP 422: Body is too long")
             self.comments.append((command[3], command[command.index("--body") + 1]))
             return subprocess.CompletedProcess(command, 0, "", "")
+        if command[:3] == ["gh", "api", "graphql"] and "--slurp" not in command:
+            return self.found_page(command)
         if command[:3] == ["gh", "api", "graphql"]:
             search = next(argument for argument in command if argument.startswith("q="))
             answer = self.merged if "is:merged" in search else self.opened
@@ -99,8 +152,20 @@ class FakeGitHub:
         raise AssertionError(f"unexpected command: {command}")
 
 
+class Log(io.StringIO):
+    """Standard output that notes, for the order test, when the report reached the log."""
+    def __init__(self, fake):
+        super().__init__()
+        self.fake = fake
+
+    def write(self, text):
+        if "# Backlog reconciliation" in text and hasattr(self.fake, "events"):
+            self.fake.events.append("report in the log")
+        return super().write(text)
+
+
 def run_report(fake, **env):
-    output = io.StringIO()
+    output = Log(fake)
     with tempfile.TemporaryDirectory() as folder:
         environment = {**DEFAULT_ENV, "GITHUB_STEP_SUMMARY": os.path.join(folder, "summary.md"), **env}
         with mock.patch.dict(os.environ, environment, clear=False), mock.patch.object(subprocess, "run", fake), \
@@ -111,6 +176,7 @@ def run_report(fake, **env):
                 code = stop.code
             else:
                 raise AssertionError("the report must end with sys.exit")
+            fake.summary = pathlib.Path(environment["GITHUB_STEP_SUMMARY"]).read_text(encoding="utf-8")
     return (0 if code is None else int(code)), output.getvalue()
 
 
@@ -223,6 +289,356 @@ class WorkflowShapeTests(unittest.TestCase):
     def test_the_cutover_is_a_constant_and_not_a_variable(self):
         self.assertIn('REVIEW_CUTOVER = "2026-11-23T18:27:56Z"', self.text)
         self.assertNotIn("vars.CONDUCTOR_REVIEW_CUTOVER", self.text)
+        self.assertIn('FOUND_CUTOVER = "2026-11-28T18:17:00Z"', self.text)
+        self.assertNotIn("vars.CONDUCTOR_FOUND_CUTOVER", self.text)
+
+    def test_the_report_only_reads_and_comments(self):
+        self.assertIn("on:\n  schedule:\n    - cron: \"0 6 * * 1\"\n  workflow_dispatch:\npermissions:\n", self.text)
+        self.assertNotIn("issue create", self.text)
+        self.assertNotIn("mutation", self.text)
+        self.assertEqual(self.text.count('"gh", "issue", "comment"'), 1)
+
+
+FOUND = "Found and left, not yet triaged"
+
+
+def found_text(report):
+    """The whole "Found and left" section of a report, up to its closing sentence."""
+    return report[report.index("## " + FOUND):report.index("Anything arising from this report")]
+
+
+def found_of(*pulls, **options):
+    fake = FakeGitHub(found=list(pulls), **options)
+    code, report = run_report(fake)
+    return code, found_text(report), fake
+
+
+class FoundAndLeftParsingTests(unittest.TestCase):
+    def test_a_merged_pull_request_with_two_lines_is_listed_with_its_url_and_one_before_the_cutover_is_not(self):
+        code, text, fake = found_of(found_pull(200, body_with("First finding", "Second finding"), title="Recent"),
+                                    found_pull(150, body_with("Old finding"), merged="2026-11-28T18:16:59Z", title="Early"))
+        self.assertEqual(code, 0, text)
+        self.assertIn("- [#200 Recent](https://github.com/owner/repo/pull/200), merged ", text)
+        self.assertIn(", closed #5", text)
+        for line in ("First finding", "Second finding"):
+            self.assertIn(f"untriaged: no disposition line binds to it (key `", text)
+            self.assertIn(f"): {line}\n    - token: `{token(line)}`", text)
+        self.assertNotIn("#150", text)
+        self.assertNotIn("Old finding", text)
+        search = [argument for call in fake.calls if "--slurp" not in call for argument in call if argument.startswith("q=")]
+        self.assertEqual(search, ["q=repo:owner/repo is:pr is:merged merged:>=2026-11-28"])
+
+    def test_each_dropped_form_is_not_a_candidate(self):
+        dropped = {
+            "an HTML comment": "- <!-- - Hidden finding -->\n<!--\n- Hidden in a block\n-->",
+            "the template placeholder": "- Findings proposed as new records or added as comments on existing ones, not done here:",
+            "a none line": "- None.",
+            "a horizontal rule": "---\n* * *",
+            "a generated-by line": "- _Generated by [Claude Code](https://claude.ai/code)_\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+            "a link to an assistant's session": "- https://claude.ai/code/session_01ABC\nhttps://claude.ai/code/session_01ABC",
+            "embedded HTML": "- <sub>built by a tool</sub>\n<details><summary>log</summary></details>",
+        }
+        for name, block in dropped.items():
+            with self.subTest(name):
+                _, text, _ = found_of(found_pull(201, f"## Found and left\n\n- Kept finding\n{block}\n\n## Notes\n\n- Not in the section\n"))
+                self.assertEqual(text.count("untriaged"), 1, text)
+                self.assertIn("): Kept finding\n", text)
+                self.assertNotIn("Not in the section", text)
+
+    def test_a_section_holding_only_dropped_forms_has_nothing_to_triage(self):
+        _, text, _ = found_of(found_pull(202, "## Found and left\n\n- none\n"))
+        self.assertNotIn("#202", text)
+        self.assertIn("1 have nothing left to triage", text)
+
+    def test_a_body_with_no_section_is_reported_as_no_section_and_not_as_empty(self):
+        _, text, _ = found_of(found_pull(203, "## Task\n\nCloses #5\n", title="Bare"))
+        self.assertIn("- [#203 Bare](https://github.com/owner/repo/pull/203), merged ", text)
+        self.assertIn(": no section (", text)
+        self.assertIn("1 have no section", text)
+        self.assertIn("0 have nothing left to triage", text)
+
+    def test_a_wrapped_list_item_is_one_candidate_and_other_text_is_counted(self):
+        _, text, _ = found_of(found_pull(204, "## Found and left\n\nA sentence that is no list item.\n\n1. A finding that\n   wraps\n"))
+        self.assertIn(f"- token: `{token('A finding that wraps')}`", text)
+        self.assertIn("also holds 1 lines that are not list items", text)
+
+
+class FoundAndLeftDispositionTests(unittest.TestCase):
+    def test_all_candidates_bound_in_another_order_leave_the_section(self):
+        code, text, _ = found_of(found_pull(210, body_with("Alpha", "Beta"),
+                                            triaged(f"{token('Beta')} not work: a note", f"{token('Alpha')} filed #12")))
+        self.assertEqual(code, 0)
+        self.assertNotIn("#210", text)
+        self.assertIn("- none", text)
+        self.assertIn("Status: complete.", text)
+
+    def test_a_same_count_replacement_clears_only_the_bound_candidate(self):
+        _, text, _ = found_of(found_pull(211, body_with("Alpha", "Beta"),
+                                         triaged(f"{token('Alpha')} filed #12", f"{token('Gamma')} filed #13")))
+        self.assertNotIn("): Alpha", text)
+        self.assertIn("untriaged: no disposition line binds to it (key `", text)
+        self.assertIn("): Beta\n", text)
+        self.assertEqual(text.count("orphan disposition line ("), 1, text)
+        self.assertIn('occurrence 1 of "Gamma", filed #13', text)
+
+    def test_a_candidate_reworded_after_triage_is_untriaged_beside_the_orphan_of_its_old_text(self):
+        _, text, _ = found_of(found_pull(212, body_with("Alpha, reworded"), triaged(f"{token('Alpha')} existing #12")))
+        self.assertIn("): Alpha, reworded\n", text)
+        self.assertIn('occurrence 1 of "Alpha", existing #12', text)
+
+    def test_identical_candidates_need_one_line_per_occurrence(self):
+        _, text, _ = found_of(found_pull(213, body_with("Same", "Same"),
+                                         triaged(f"{token('Same', 1)} filed #1", f"{token('Same', 2)} filed #2")))
+        self.assertNotIn("#213", text)
+        _, text, _ = found_of(found_pull(214, body_with("Same", "Same"),
+                                         triaged(f"{token('Same', 1)} filed #1", f"{token('Same', 1)} filed #1")))
+        self.assertIn(f"ambiguous: 2 disposition lines bind to it (key `", text)
+        self.assertIn(f"- token: `{token('Same', 1)}`", text)
+        self.assertIn(f"- token: `{token('Same', 2)}`", text)
+        self.assertEqual(text.count("untriaged: no disposition line binds to it"), 1, text)
+        _, text, _ = found_of(found_pull(215, body_with("Same", "Same"),
+                                         triaged(f"{token('Same', 1)} filed #1", f"{token('Same', 2)} filed #2", f"{token('Same', 3)} filed #3")))
+        self.assertNotIn("untriaged", text)
+        self.assertIn('occurrence 3 of "Same", filed #3', text)
+
+    def test_two_comments_are_read_together_and_two_lines_for_one_candidate_are_ambiguous(self):
+        _, text, _ = found_of(found_pull(216, body_with("Alpha"), triaged(f"{token('Alpha')} filed #1"),
+                                         triaged(f"{token('Alpha')} not work: a note")))
+        self.assertIn("ambiguous: 2 disposition lines bind to it", text)
+
+    def test_a_forced_display_key_collision_clears_nothing_more(self):
+        class Same:
+            def __init__(self, data=b""):
+                pass
+
+            def hexdigest(self):
+                return "0" * 64
+        with mock.patch("hashlib.sha256", Same):
+            _, text, _ = found_of(found_pull(217, body_with("Alpha", "Beta"), triaged(f"{token('Alpha')} filed #1")))
+            self.assertNotIn("): Alpha", text)
+            self.assertIn("untriaged: no disposition line binds to it (key `00000000`): Beta\n", text)
+            _, text, _ = found_of(found_pull(218, body_with("Alpha, edited"), triaged(f"{token('Alpha')} filed #1")))
+            self.assertIn("untriaged: no disposition line binds to it (key `00000000`): Alpha, edited\n", text)
+            self.assertIn('orphan disposition line', text)
+
+    def test_each_malformed_line_binds_to_nothing_and_is_named(self):
+        good = token("Alpha-")                 # 6 bytes, "QWxwaGEt"
+        short = token("Alph")[:-3] + ".1"      # "QWxwaA" less its last character: no valid length
+        shorter = token("Alpha")[:-3] + ".1"   # "QWxwaGE" less its last character: bits left over
+        padded = base64.urlsafe_b64encode(b"Alpha").decode() + ".1"   # keeps "="
+        loose = "QWxwaGF.1"                    # decodes to "Alpha" but is not what "Alpha" encodes to
+        malformed = {
+            "its token is not valid base64url": [short, padded, "Alpha filed", "!!!.1"],
+            "its token does not decode to UTF-8": [base64.urlsafe_b64encode(b"\xff\xfe\xfd").decode() + ".1"],
+            "its token is not the canonical encoding of its own text": [loose, shorter],
+            "its token decodes to text that is not in normalized form": [token("Alpha  two"), token(" Alpha"), token("e\u0301")],
+            "its occurrence is not a positive integer": [token("Alpha", 0), token("Alpha", "01"), token("Alpha", "x")],
+            "its verb is unknown": [token("Alpha") + " done #1", token("Alpha")],
+            "`#n` is not a number": [token("Alpha") + " filed #abc", token("Alpha") + " existing 12", token("Alpha") + " filed"],
+            "its reason is empty": [token("Alpha") + " not work:", token("Alpha") + " not work:   "],
+        }
+        self.assertEqual(good, "QWxwaGEt.1")
+        for reason, rows in malformed.items():
+            for row in rows:
+                with self.subTest(reason=reason, row=row):
+                    line = row if " " in row else row + (" filed #1" if reason != "its verb is unknown" else "")
+                    code, text, _ = found_of(found_pull(220, body_with("Alpha"), triaged(line)))
+                    self.assertEqual(code, 0)
+                    self.assertIn("untriaged: no disposition line binds to it", text)
+                    self.assertIn(f"malformed disposition line ({reason}); it binds to nothing: {line.strip()}", text)
+
+    def test_markdown_and_non_ascii_text_round_trips_through_the_token(self):
+        raw = "Use `a|b` in #12,\tcaf\u00e9  twice"
+        text_normalized = "Use `a|b` in #12, caf\u00e9 twice"
+        _, text, _ = found_of(found_pull(221, body_with(raw)))
+        self.assertIn(f"): {text_normalized}\n    - token: `{token(text_normalized)}`", text)
+        _, text, _ = found_of(found_pull(221, body_with(raw), triaged(f"{token(text_normalized)} filed #3")))
+        self.assertNotIn("#221", text)
+        decomposed = found_pull(222, body_with("cafe\u0301"), triaged(f"{token('caf\u00e9')} filed #3"))
+        self.assertNotIn("#222", found_of(decomposed)[1])
+
+    def test_one_of_three_bound_leaves_the_other_two_listed_one_by_one(self):
+        _, text, _ = found_of(found_pull(223, body_with("Alpha", "Beta", "Gamma"), triaged(f"{token('Beta')} filed #1")))
+        self.assertIn("): Alpha\n", text)
+        self.assertIn("): Gamma\n", text)
+        self.assertNotIn("): Beta", text)
+        self.assertNotRegex(text, r"[0-9] of [0-9]")
+
+    def test_a_disposition_from_an_outside_account_clears_nothing(self):
+        outsider = triaged(f"{token('Alpha')} filed #1", association="NONE")
+        _, text, _ = found_of(found_pull(224, body_with("Alpha"), outsider))
+        self.assertIn("): Alpha\n", text)
+        bot = triaged(f"{token('Alpha')} filed #1", association="NONE", kind="Bot")
+        self.assertNotIn("#225", found_of(found_pull(225, body_with("Alpha"), bot))[1])
+
+    def test_a_comment_that_does_not_start_with_the_marker_and_a_footer_are_not_dispositions(self):
+        late = comment("Some words first", "Found and left: triaged", f"{token('Alpha')} filed #1")
+        self.assertIn("): Alpha\n", found_of(found_pull(226, body_with("Alpha"), late))[1])
+        footed = triaged(f"- {token('Alpha')} filed #1", "", "---", "_Generated by [Claude Code](https://claude.ai/code)_")
+        _, text, _ = found_of(found_pull(227, body_with("Alpha"), footed))
+        self.assertNotIn("#227", text)
+        self.assertIn("0 malformed and 0 orphan disposition lines", text)
+
+
+class FoundAndLeftCompletenessTests(unittest.TestCase):
+    def assert_incomplete(self, text, reason):
+        status = next(line for line in text.splitlines() if line.startswith("Status: "))
+        self.assertTrue(status.startswith("Status: incomplete or unverified: "), status)
+        self.assertIn(reason, status)
+        self.assertIn(SEARCH_LINK, text)
+
+    def test_a_search_that_reports_more_than_it_returns_is_incomplete(self):
+        pulls = [found_pull(1000 + index, "## Found and left\n\n- none\n") for index in range(1000)]
+        code, text, _ = found_of(*pulls, found_reported=1200)
+        self.assertEqual(code, 0)
+        self.assert_incomplete(text, "the search reports 1200 results and 1000 were received")
+
+    def test_a_search_that_returns_exactly_the_cap_is_never_complete(self):
+        pulls = [found_pull(1000 + index, "## Found and left\n\n- none\n") for index in range(1000)]
+        code, text, _ = found_of(*pulls)
+        self.assertEqual(code, 0)
+        self.assert_incomplete(text, "at or above the 1000 results one search can return")
+        self.assertNotIn("were received", text)
+
+    def test_a_further_page_left_unread_is_incomplete(self):
+        pulls = [found_pull(300 + index, body_with("Alpha")) for index in range(60)]
+        code, text, _ = found_of(*pulls, found_stops_at=50)
+        self.assertEqual(code, 0)
+        self.assert_incomplete(text, "page 2 of the search could not be read")
+        self.assertIn("[#349 ", text)
+        _, text, _ = found_of(*pulls[:10], found_page_info=False)
+        self.assert_incomplete(text, "page information is missing")
+
+    def test_an_unreadable_search_is_named_and_does_not_fail_the_run(self):
+        fake = FakeGitHub(found="HTTP 403: Resource not accessible by integration")
+        code, report = run_report(fake, REVIEW_ISSUE="66")
+        self.assertEqual(code, 0, report)
+        self.assert_incomplete(found_text(report), "page 1 of the search could not be read (gh api graphql exit 1: HTTP 403")
+        self.assertNotIn("::error::", report)
+
+    def test_a_null_entry_and_a_null_body_are_body_unreadable_and_never_no_section(self):
+        blank = found_pull(230, None, title="Blank")
+        code, text, _ = found_of(None, blank, found_pull(231, body_with("Alpha")))
+        self.assertEqual(code, 0)
+        self.assert_incomplete(text, "1 entries of the search came back empty (body unreadable, pull request unknown)")
+        self.assert_incomplete(text, "1 pull requests could not be read (body unreadable)")
+        self.assertIn("- [#230 Blank](https://github.com/owner/repo/pull/230): body unreadable", text)
+        self.assertIn("not read in full: https://github.com/owner/repo/pull/230", text)
+        self.assertNotIn("no section (", text)
+        self.assertIn("0 have no section", text)
+
+    def test_comments_not_read_to_the_last_page_clear_nothing(self):
+        line = triaged(f"{token('Alpha')} filed #1")
+        for name, entry in {"a further page": found_pull(232, body_with("Alpha", "Beta"), line, more=True),
+                            "150 reported, fewer received": found_pull(232, body_with("Alpha", "Beta"), line, total=150)}.items():
+            with self.subTest(name):
+                code, text, _ = found_of(entry)
+                self.assertEqual(code, 0)
+                self.assertIn("dispositions not fully read (key `", text)
+                self.assertEqual(text.count("dispositions not fully read"), 2, text)
+                self.assert_incomplete(text, "the comments of 1 pull requests with candidates were not read to the last page")
+                self.assertIn("not read in full: https://github.com/owner/repo/pull/232", text)
+
+    def test_a_search_and_comments_read_in_full_below_the_cap_are_complete(self):
+        pulls = [found_pull(400 + index, body_with("Alpha"), triaged(f"{token('Alpha')} filed #1")) for index in range(120)]
+        code, text, fake = found_of(*pulls, found_pull(599, body_with("Beta")))
+        self.assertEqual(code, 0)
+        self.assertIn("Status: complete.", text)
+        self.assertNotIn("Manual path", text)
+        self.assertIn("121 pull requests merged since the cutover were read; 1 hold 1 candidates not cleared", text)
+        self.assertEqual(len([call for call in fake.calls if call[:3] == ["gh", "api", "graphql"] and "--slurp" not in call]), 3)
+
+
+class FoundAndLeftOutputTests(unittest.TestCase):
+    def run_with(self, *pulls, **options):
+        fake = FakeGitHub(found=list(pulls), **options)
+        code, log = run_report(fake, REVIEW_ISSUE="66")
+        return code, log, fake, (fake.comments[0][1] if fake.comments else None)
+
+    def test_a_report_under_both_bounds_is_written_whole_to_all_three(self):
+        code, log, fake, posted = self.run_with(found_pull(240, body_with("Alpha")))
+        self.assertEqual(code, 0)
+        self.assertEqual(fake.summary, posted + "\n")
+        self.assertEqual(log, posted + "\n")
+        self.assertIn(f"- token: `{token('Alpha')}`", posted)
+        self.assertEqual(fake.events, ["report in the log", "comment attempted"])
+
+    def test_an_oversized_candidate_is_listed_without_its_token(self):
+        big = "\u00e9" * 2000   # 4,000 bytes of text, a token of more than 4,000 bytes
+        code, log, fake, posted = self.run_with(found_pull(241, body_with(big, "Alpha"), title="Big"))
+        self.assertEqual(code, 0)
+        line = next(row for row in posted.splitlines() if "oversized" in row)
+        self.assertIn("oversized candidate of [#241 Big](https://github.com/owner/repo/pull/241), position 1 in the section, "
+                      "4000 bytes of normalized text, token not printed: " + "\u00e9" * 200 + " [cut]", line)
+        self.assertTrue(line.endswith("\u00e9" * 200 + " [cut]"))
+        for output in (posted, fake.summary, log):
+            self.assertNotIn(token(big)[:16], output)
+            self.assertIn(f"- token: `{token('Alpha')}`", output)
+        self.assertIn("https://github.com/owner/repo/pull/241 position 1 (4000 bytes):\n" + big, log)
+        self.assertNotIn(big, posted)
+        cleared = found_pull(242, body_with(big), triaged(f"{token(big)} not work: a note"))
+        self.assertNotIn("#242", self.run_with(cleared)[3])
+
+    def test_a_report_under_the_bound_in_characters_and_over_it_in_bytes_is_reduced(self):
+        pulls = [found_pull(250 + index, body_with("\u00e9" * 900), title=f"Wide {index}") for index in range(15)]
+        code, log, fake, posted = self.run_with(*pulls)
+        self.assertEqual(code, 0)
+        self.assertLess(len(log), 60000)
+        self.assertGreater(len(log.encode("utf-8")), 60000)
+        self.assertLessEqual(len(posted.encode("utf-8")), 60000)
+        self.assertIn("Reduced form:", posted)
+        self.assertIn("An omitted line is not cleared", posted)
+        self.assertIn(RUN_LINK, posted)
+        self.assertIn("15 hold 15 candidates not cleared", posted)
+        for index in range(15):
+            self.assertIn(f"- [#{250 + index} Wide {index}](https://github.com/owner/repo/pull/{250 + index}): 1 candidates not cleared", posted)
+        self.assertNotIn("- token:", posted)
+        self.assertNotIn(token("\u00e9" * 900)[:16], posted)
+        self.assertIn(token("\u00e9" * 900), log)
+        self.assertIn("## Triage", posted)
+        self.assertNotIn("Reduced form:", fake.summary)
+
+    def test_enough_pull_requests_give_the_compact_fallback(self):
+        pulls = [found_pull(1000 + index, body_with("Alpha"), title="A change with a long enough title to fill the line") for index in range(600)]
+        code, log, fake, posted = self.run_with(*pulls)
+        self.assertEqual(code, 0)
+        self.assertLessEqual(len(posted.encode("utf-8")), 60000)
+        self.assertIn("Compact form: candidate details are omitted and are in the run log: " + RUN_LINK, posted)
+        self.assertIn("Omitted lines are not cleared", posted)
+        self.assertIn(SEARCH_LINK, posted)
+        self.assertIn("600 hold 600 candidates not cleared", posted)
+        self.assertIn("Status: complete.", posted)
+        self.assertNotIn("#1000", posted)
+        self.assertIn(f"- token: `{token('Alpha')}`", log)
+
+    def test_a_summary_over_its_bound_is_reduced_and_names_the_log(self):
+        pulls = [found_pull(1000 + index, body_with(*[f"Finding {line} " + "x" * 2500 for line in range(8)])) for index in range(40)]
+        code, log, fake, posted = self.run_with(*pulls)
+        self.assertEqual(code, 0)
+        self.assertGreater(len(log.encode("utf-8")), 1000000)
+        self.assertLessEqual(len(fake.summary.encode("utf-8")), 1000000)
+        self.assertIn("Reduced form:", fake.summary)
+        self.assertIn("An omitted line is not cleared", fake.summary)
+        self.assertTrue(fake.summary.endswith("The full report is in the run log.\n"))
+        self.assertNotIn("upload", fake.summary + log)
+
+    def test_a_failed_post_leaves_the_report_in_the_log_and_prints_one_error_line(self):
+        code, log, fake, posted = self.run_with(found_pull(260, body_with("Alpha")), comment_fails=True)
+        self.assertEqual(code, 1)
+        self.assertIsNone(posted)
+        self.assertEqual(fake.events, ["report in the log", "comment attempted"])
+        self.assertIn(f"- token: `{token('Alpha')}`", log)
+        errors = [line for line in log.splitlines() if line.startswith("::error::")]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("could not be posted on issue 66 (gh issue comment exit 1: HTTP 422: Body is too long)", errors[0])
+        self.assertIn(RUN_LINK, errors[0])
+        self.assertNotIn("Traceback", log)
+
+    def test_no_form_says_an_omitted_line_was_triaged(self):
+        pulls = [found_pull(1000 + index, body_with("Alpha"), title="A change with a long enough title to fill the line") for index in range(600)]
+        for posted in (self.run_with(*pulls)[3], self.run_with(*pulls[:22], found_pull(9, body_with("y" * 2900 * 20)))[3]):
+            self.assertIn(NOT_CLEARED, posted)
+            self.assertNotRegex(posted, r"(?i)\b(all|every) (lines?|candidates?) (are|is|were) (triaged|cleared)")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,13 @@
 # reviewed and the open ones whose head has waited for a review (ADR 0011). A review counts
 # as `linked-task` counts it: submitted, by an owner, member, collaborator or bot, and, from
 # the pull request author's own login, only when its text starts with "Reviewer: <runtime>".
+# A last section, "Found and left, not yet triaged", reads the bodies and comments of the pull
+# requests merged since FOUND_CUTOVER (a third search, read page by page) and lists every
+# list item under their "## Found and left" heading that has no disposition: a comment on the
+# pull request that starts "Found and left: triaged" and names the item by the token the
+# report prints. It reports only: it files nothing, gates nothing and never fails the run.
+# The full report goes to the run log first, then to the job summary, then to the comment;
+# an output that would be too long takes a reduced or compact form that says so.
 # Repository variables (all optional):
 #   CONDUCTOR_PRIORITY_LABELS   comma-separated highest first, default "P0,P1,P2,P3"
 #   CONDUCTOR_BLOCKED_LABEL     default "blocked:owner"
@@ -41,7 +48,7 @@ jobs:
       - name: Build the reconciliation report
         shell: python
         run: |
-          import datetime, json, os, re, subprocess, sys
+          import base64, binascii, datetime, hashlib, json, os, re, subprocess, sys, unicodedata, urllib.parse
 
           # Merged pull requests are listed as unreviewed from this moment on: the merge of
           # the change that made `linked-task` read native GitHub reviews (Conductor #126,
@@ -49,6 +56,18 @@ jobs:
           # earlier merge without a native review was not unread. A project that copies this
           # file may move it to the day it adopted the workflow.
           REVIEW_CUTOVER = "2026-11-23T18:27:56Z"
+
+          # "Found and left" lines are listed for pull requests merged from this moment on (Conductor
+          # #189): no session-written comment on the notebook issue is newer than it, so later lines
+          # were carried to no record. A project that copies this file may move it to the day it
+          # adopted the workflow.
+          FOUND_CUTOVER = "2026-11-28T18:17:00Z"
+          # Sizes are UTF-8 bytes of the rendered text. A binding token longer than TOKEN_LIMIT is not
+          # printed; a comment longer than COMMENT_LIMIT or a job summary longer than SUMMARY_LIMIT
+          # takes the reduced form of the section, then the compact one. GitHub documents 1,000
+          # results for one search of its REST API; the same limit is suspected, not verified, for the
+          # GraphQL search used here, so a search at SEARCH_CAP is never called complete.
+          TOKEN_LIMIT, COMMENT_LIMIT, SUMMARY_LIMIT, SEARCH_CAP = 4000, 60000, 1000000, 1000
 
           def gh(*args):
               return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
@@ -95,6 +114,155 @@ jobs:
                       continue
                   counted.append(review)
               return counted
+
+          FOUND = """
+          query($q: String!, $endCursor: String) {
+            search(query: $q, type: ISSUE, first: 50, after: $endCursor) {
+              issueCount
+              pageInfo { hasNextPage endCursor }
+              nodes { ... on PullRequest {
+                number title url mergedAt body
+                comments(first: 100) { totalCount pageInfo { hasNextPage } nodes { body authorAssociation author { login __typename } } }
+              } }
+            }
+          }"""
+
+          def one_line(text, limit=300):
+              text = re.sub(r"\s+", " ", text or "").strip()
+              return text if len(text) <= limit else text[:limit] + " [cut]"
+
+          def found_pulls(search):
+              # Read page by page here, not by `gh --paginate`, so the number of results the search
+              # reports and every page's state are seen. Returns the entries received, the reported
+              # number (None when unknown) and the reasons the read is incomplete. Nothing is raised:
+              # this section never ends or fails the run.
+              entries, reported, reasons, cursor = [], None, [], None
+              for page in range(1, 41):
+                  command = ["gh", "api", "graphql", "-f", f"query={FOUND}", "-f", f"q=repo:{repo} is:pr {search}"] + (["-f", f"endCursor={cursor}"] if cursor else [])
+                  try:
+                      run = subprocess.run(command, capture_output=True, text=True)
+                  except OSError as error:
+                      reasons.append(f"page {page} of the search could not be read ({type(error).__name__}: {one_line(str(error))})")
+                      break
+                  if run.returncode:
+                      reasons.append(f"page {page} of the search could not be read (gh api graphql exit {run.returncode}: {one_line(run.stderr or run.stdout) or 'no output'})")
+                      break
+                  try:
+                      found = json.loads(run.stdout)["data"]["search"]
+                      nodes = found["nodes"]
+                      if not isinstance(nodes, list):
+                          raise TypeError("nodes is not a list")
+                  except (ValueError, TypeError, KeyError, AttributeError) as error:
+                      reasons.append(f"page {page} of the search could not be parsed ({type(error).__name__}: {one_line(str(error))})")
+                      break
+                  entries.extend(nodes)
+                  if isinstance(found.get("issueCount"), int):
+                      reported = found["issueCount"]
+                  info = found.get("pageInfo") or {}
+                  if info.get("hasNextPage") is False:
+                      break
+                  if info.get("hasNextPage") is True and info.get("endCursor"):
+                      cursor = info["endCursor"]
+                      continue
+                  reasons.append("the search's page information is missing, so a further page may exist")
+                  break
+              else:
+                  reasons.append("the search has a further page that was not read (stopped after 40 pages)")
+              return entries, reported, reasons
+
+          def normalized(text):
+              # Unicode NFC, every run of whitespace one space, trimmed. Nothing is cut and case is kept.
+              return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip()
+
+          def token_of(text, occurrence):
+              return base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("=") + f".{occurrence}"
+
+          def display_key(text):
+              # For a reader to tell lines apart. No comparison uses it.
+              return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+
+          RULE = re.compile(r"\s*(?:[-*_][ \t]*){3,}$")
+          ITEM = re.compile(r"\s*(?:[-*+]|[0-9]+[.)])[ \t]+(.*)$")
+          FOOTER = re.compile(r"[\W_]*Generated (?:by|with) \[|[\W_]*https?://(?:claude\.ai/code|chatgpt\.com/codex)\S*[\W_]*$|<[A-Za-z/!]")
+          PLACEHOLDER = "Findings proposed as new records or added as comments on existing ones, not done here"
+
+          def found_and_left(body):
+              # The candidates of a pull request body: the list items under `## Found and left`, up to
+              # the next `## ` heading. Returns None when the body has no such heading, otherwise the
+              # normalized texts in order and the number of other lines of text in the section.
+              lines = re.sub(r"<!--.*?-->", "", body, flags=re.S).splitlines()
+              start = next((index for index, line in enumerate(lines) if re.fullmatch(r"##[ \t]+Found and left[ \t]*", line, flags=re.I)), None)
+              if start is None:
+                  return None
+              items, other, current = [], 0, None
+              for line in lines[start + 1:]:
+                  if re.match(r"##[ \t]", line):
+                      break
+                  text = line.strip()
+                  if not text or RULE.match(line) or FOOTER.match(text) or re.match(r"#{1,6}[ \t]", text):
+                      current = None
+                      continue
+                  item = ITEM.match(line)
+                  if item and FOOTER.match(item.group(1).strip()):
+                      current = None
+                  elif item:
+                      current = [item.group(1)]
+                      items.append(current)
+                  elif current is not None:
+                      current.append(line)
+                  else:
+                      other += 1
+              texts = [normalized(" ".join(parts)) for parts in items]
+              return [text for text in texts if text and text.rstrip(":") != PLACEHOLDER and not re.fullmatch(r"none\.?", text, flags=re.I)], other
+
+          def disposition(line):
+              # One line of a disposition comment: (text, occurrence, outcome), or ValueError with the
+              # reason it is malformed. The occurrence stays text and is compared as text.
+              token, _, rest = re.sub(r"^[-*+][ \t]+", "", line).partition(" ")
+              part, dot, occurrence = token.rpartition(".")
+              if not dot or not re.fullmatch(r"[A-Za-z0-9_-]+", part):
+                  raise ValueError("its token is not valid base64url")
+              try:
+                  raw = base64.b64decode(part.replace("-", "+").replace("_", "/") + "=" * (-len(part) % 4), validate=True)
+              except (binascii.Error, ValueError):
+                  raise ValueError("its token is not valid base64url")
+              try:
+                  text = raw.decode("utf-8")
+              except UnicodeDecodeError:
+                  raise ValueError("its token does not decode to UTF-8")
+              if token_of(text, occurrence) != token:
+                  raise ValueError("its token is not the canonical encoding of its own text")
+              if not text or normalized(text) != text:
+                  raise ValueError("its token decodes to text that is not in normalized form")
+              if not re.fullmatch(r"[1-9][0-9]*", occurrence):
+                  raise ValueError("its occurrence is not a positive integer")
+              rest = rest.strip()
+              verb = re.fullmatch(r"(filed|existing)(?:[ \t]+(.*))?", rest)
+              if verb:
+                  if not re.fullmatch(r"#[0-9]+", verb.group(2) or ""):
+                      raise ValueError("`#n` is not a number")
+              elif re.match(r"not work:", rest):
+                  if not rest[len("not work:"):].strip():
+                      raise ValueError("its reason is empty")
+              else:
+                  raise ValueError("its verb is unknown")
+              return text, occurrence, rest
+
+          def disposition_lines(comments):
+              # The lines of every comment that starts `Found and left: triaged`, from an owner,
+              # member, collaborator or bot, as the report counts reviews. Footers are not lines.
+              rows = []
+              for comment in comments:
+                  if not isinstance(comment, dict):
+                      continue
+                  writer = comment.get("author") or {}
+                  if (comment.get("authorAssociation") or "").upper() not in ("OWNER", "MEMBER", "COLLABORATOR") and writer.get("__typename") != "Bot":
+                      continue
+                  body = (comment.get("body") or "").splitlines()
+                  if not body or body[0].strip() != "Found and left: triaged":
+                      continue
+                  rows.extend(row.strip() for row in body[1:] if row.strip() and not RULE.match(row) and not FOOTER.match(row.strip()))
+              return rows
 
           repo = os.environ["GITHUB_REPOSITORY"]
           priorities = [p.strip() for p in os.environ["PRIORITY_LABELS"].split(",") if p.strip()]
@@ -163,9 +331,119 @@ jobs:
                   if now - since > stale_after:
                       waiting.append(f"#{pull['number']} {pull['title']} (head {head[:7]} unreviewed for {(now - since).days} days" + (", draft" if pull.get("isDraft") else "") + ")")
 
-          lines = [f"# Backlog reconciliation {now.date()}", "",
-                   f"Open tasks: {len(issues)}. Highest open priority: {highest or 'none'}"
-                   + (f" ({len(by_priority[highest])} tasks)" if highest else "") + ".", ""]
+          # Found and left, not yet triaged (Conductor #189). Report only: nothing below sets a
+          # failing exit status, and what could not be read is named in the section.
+          server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
+          run_link = f"{server}/{repo}/actions" + (f"/runs/{os.environ['GITHUB_RUN_ID']}" if os.environ.get("GITHUB_RUN_ID") else "")
+          found_cutover = moment(FOUND_CUTOVER)
+          search_link = f"{server}/{repo}/pulls?q=" + urllib.parse.quote_plus(f"is:pr is:merged merged:>={FOUND_CUTOVER}")
+          entries, reported, reasons = found_pulls(f"is:merged merged:>={found_cutover.date()}")
+          if reported is None:
+              reasons.append("the search did not report its number of results")
+          elif reported != len(entries):
+              reasons.append(f"the search reports {reported} results and {len(entries)} were received")
+          if max(reported or 0, len(entries)) >= SEARCH_CAP:
+              reasons.append(f"the search is at or above the {SEARCH_CAP} results one search can return (documented for the REST API, suspected and not verified for this GraphQL search), so results may be hidden")
+          empty_entries = sum(1 for entry in entries if not isinstance(entry, dict) or not entry.get("number"))
+          if empty_entries:
+              reasons.append(f"{empty_entries} entries of the search came back empty (body unreadable, pull request unknown)")
+          found_full, found_reduced, oversized_log, not_read = [], [], [], []
+          count = {"read": 0, "open": 0, "candidates": 0, "nothing": 0, "no section": 0, "unreadable": empty_entries, "malformed": 0, "orphan": 0, "unread comments": 0}
+          readable = [entry for entry in entries if isinstance(entry, dict) and entry.get("number")]
+          for pull in sorted(readable, key=lambda pull: (str(pull.get("mergedAt") or ""), pull["number"])):
+              link = pull.get("url") or f"{server}/{repo}/pull/{pull['number']}"
+              name = f"[#{pull['number']} {one_line(str(pull.get('title') or ''), 120)}]({link})"
+              body = pull.get("body")
+              try:
+                  merged_at = moment(pull["mergedAt"])
+              except (KeyError, TypeError, ValueError, AttributeError):
+                  merged_at = None
+              if merged_at is not None and merged_at < found_cutover:
+                  continue
+              if merged_at is None or not isinstance(body, str):
+                  count["unreadable"] += 1
+                  not_read.append(link)
+                  what = "body unreadable" if merged_at is not None else "merge date unreadable, so the body was not judged"
+                  found_full.append(f"- {name}: {what}; its lines are not cleared")
+                  found_reduced.append(f"- {name}: {what}")
+                  continue
+              count["read"] += 1
+              section_found = found_and_left(body)
+              if section_found is None:
+                  count["no section"] += 1
+                  found_full.append(f"- {name}, merged {merged_at.date()}: no section (the body has no `## Found and left` heading)")
+                  found_reduced.append(f"- {name}: no section")
+                  continue
+              texts, other = section_found
+              comments = pull.get("comments") if isinstance(pull.get("comments"), dict) else {}
+              nodes = comments.get("nodes") if isinstance(comments.get("nodes"), list) else None
+              fully_read = (nodes is not None and (comments.get("pageInfo") or {}).get("hasNextPage") is False
+                            and isinstance(comments.get("totalCount"), int) and comments["totalCount"] == len(nodes))
+              bound, malformed, orphans, seen, keys = {}, [], [], {}, set()
+              for position, text in enumerate(texts, 1):
+                  seen[text] = seen.get(text, 0) + 1
+                  keys.add((text, str(seen[text])))
+              for row in disposition_lines(nodes or []):
+                  try:
+                      text, occurrence, outcome = disposition(row)
+                  except ValueError as error:
+                      malformed.append(f"  - malformed disposition line ({error}); it binds to nothing: {one_line(row, 200)}")
+                      continue
+                  if (text, occurrence) in keys:
+                      bound.setdefault((text, occurrence), []).append(outcome)
+                  else:
+                      orphans.append(f"  - orphan disposition line (its text and occurrence match no candidate of the current body); it clears nothing: occurrence {occurrence} of \"{one_line(text, 200)}\", {one_line(outcome, 200)}")
+              left, seen = [], {}
+              for position, text in enumerate(texts, 1):
+                  seen[text] = seen.get(text, 0) + 1
+                  binds = len(bound.get((text, str(seen[text])), []))
+                  if not fully_read:
+                      state = "dispositions not fully read"
+                  elif binds == 1:
+                      continue
+                  else:
+                      state = f"ambiguous: {binds} disposition lines bind to it" if binds else "untriaged: no disposition line binds to it"
+                  token = token_of(text, seen[text])
+                  if len(token.encode("utf-8")) > TOKEN_LIMIT:
+                      size = len(text.encode("utf-8"))
+                      left.append(f"  - {state}; oversized candidate of {name}, position {position} in the section, {size} bytes of normalized text, token not printed: {text[:200]} [cut]")
+                      oversized_log.append(f"{link} position {position} ({size} bytes):\n{text}")
+                  else:
+                      left.extend([f"  - {state} (key `{display_key(text)}`): {text}", f"    - token: `{token}`"])
+              if texts and not fully_read:
+                  count["unread comments"] += 1
+                  not_read.append(link)
+              count["malformed"] += len(malformed)
+              count["orphan"] += len(orphans)
+              open_candidates = sum(1 for row in left if row.startswith("  - "))
+              if not (left or malformed or orphans):
+                  count["nothing"] += 1
+                  continue
+              count["open"] += 1 if left else 0
+              count["candidates"] += open_candidates
+              closing = re.search(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[ \t]+#([0-9]+)", re.sub(r"<!--.*?-->", "", body, flags=re.S), flags=re.I)
+              record = f"closed #{closing.group(1)}" if closing else "no closing keyword found in the body"
+              found_full.append(f"- {name}, merged {merged_at.date()}, {record}" + (f"; the section also holds {other} lines that are not list items and are not candidates" if other else ""))
+              found_full.extend(left + malformed + orphans)
+              found_reduced.append(f"- {name}: {open_candidates} candidates not cleared" + (f", {len(malformed)} malformed and {len(orphans)} orphan disposition lines" if malformed or orphans else ""))
+          if count["unreadable"] - empty_entries:
+              reasons.append(f"{count['unreadable'] - empty_entries} pull requests could not be read (body unreadable)")
+          if count["unread comments"]:
+              reasons.append(f"the comments of {count['unread comments']} pull requests with candidates were not read to the last page, or their number could not be checked")
+          found_title = f"## Found and left, not yet triaged: pull requests merged since {FOUND_CUTOVER}"
+          found_status = "Status: complete." if not reasons else "Status: incomplete or unverified: " + "; ".join(reasons) + "."
+          found_totals = (f"Totals: {count['read']} pull requests merged since the cutover were read; {count['open']} hold {count['candidates']} candidates not cleared; "
+                          f"{count['nothing']} have nothing left to triage; {count['no section']} have no section; {count['unreadable']} could not be read; "
+                          f"{count['malformed']} malformed and {count['orphan']} orphan disposition lines.")
+          found_manual = [] if not reasons else [f"Manual path: [pull requests merged since the cutover]({search_link})" + ("; not read in full: " + ", ".join(not_read) if not_read else "") + ".", ""]
+          found_howto = ("A candidate leaves this list only when exactly one well-formed disposition line binds to it. A disposition is a comment on the source pull request, "
+                         "from an owner, member, collaborator or bot, whose first line is `Found and left: triaged`, followed by one line per candidate: "
+                         "`<token> filed #n`, `<token> existing #n` or `<token> not work: <reason>`. A key is for telling lines apart and clears nothing.")
+
+          head = [f"# Backlog reconciliation {now.date()}", "",
+                  f"Open tasks: {len(issues)}. Highest open priority: {highest or 'none'}"
+                  + (f" ({len(by_priority[highest])} tasks)" if highest else "") + ".", ""]
+          lines = head
           def section(title, items):
               lines.extend([f"## {title}", ""] + ([f"- {item}" for item in items] or ["- none"]) + [""])
           section("Highest open priority, oldest first", [ref(i) for i in sorted(by_priority[highest], key=lambda i: i["createdAt"])] if highest else [])
@@ -176,13 +454,51 @@ jobs:
           section(f"Assigned but silent for more than {2 * stale_after.days} days (stale or unknown, not proof of abandonment)", stale_owner)
           section(f"Merged since {cutover.date()} with no review: merged unread, for a Reviewer on another runtime to read", unread)
           section(f"Open pull requests whose head has had no review for more than {stale_after.days} days", waiting)
-          lines.append("Anything arising from this report is filed as a record in Triage, or as a sub-issue of the open record it belongs to. Filing needs no approval; Ready, Merge and Reject stay the owner's.")
-          report = "\n".join(lines)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write(report + "\n")
-          if review_issue:
-              subprocess.run(["gh", "issue", "comment", review_issue, "--repo", repo, "--body", report], check=True)
+          closing_line = "Anything arising from this report is filed as a record in Triage, or as a sub-issue of the open record it belongs to. Filing needs no approval; Ready, Merge and Reject stay the owner's."
+
+          def render(form):
+              # The whole report with this section in its full, reduced or compact form. The other
+              # sections are the same in all three.
+              if form == "full":
+                  part = [found_status, ""] + found_manual + [found_totals, "", found_howto, ""] + (found_full or ["- none"])
+              elif form == "reduced":
+                  part = ([found_status, ""] + found_manual
+                          + [f"Reduced form: the candidate lines and their tokens are omitted here and are in the run log: {run_link}. An omitted line is not cleared: every candidate counted below is still not triaged.", ""]
+                          + (found_reduced or ["- none"]) + ["", found_totals])
+              else:
+                  part = [found_status, "", found_totals, "",
+                          f"Compact form: candidate details are omitted and are in the run log: {run_link}. Omitted lines are not cleared. "
+                          f"Search: [pull requests merged since the cutover]({search_link})."
+                          + (f" Pull requests not read in full: {len(not_read)}, linked in the run log." if not_read else "")]
+              return "\n".join(head + [found_title, ""] + part + ["", closing_line])
+
+          def fitting(limit):
+              for form in ("full", "reduced", "compact"):
+                  text = render(form)
+                  if len(text.encode("utf-8")) <= limit:
+                      break
+              return form, text
+
+          # The log first, so a failed summary or comment loses nothing; then the summary; then the
+          # comment. GitHub uploads the summary after this step ends, so nothing here says it arrived.
+          report = render("full")
           print(report)
+          if oversized_log:
+              print("\nFull text of the oversized candidates above, whose tokens are not printed:\n\n" + "\n\n".join(oversized_log))
+          form, text = fitting(SUMMARY_LIMIT)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(text + ("\n" if form == "full" else "\n\nThe full report is in the run log.\n"))
+          post_failed = False
+          if review_issue:
+              form, text = fitting(COMMENT_LIMIT)
+              try:
+                  post = subprocess.run(["gh", "issue", "comment", review_issue, "--repo", repo, "--body", text], capture_output=True, text=True)
+                  problem = f"gh issue comment exit {post.returncode}: {one_line(post.stderr or post.stdout) or 'no output'}" if post.returncode else ""
+              except OSError as error:
+                  problem = f"{type(error).__name__}: {one_line(str(error))}"
+              if problem:
+                  post_failed = True
+                  print(f"::error::The report comment could not be posted on issue {review_issue} ({problem}). The full report is in this run's log: {run_link}")
           if failed:
-              print("::error::The report was written, but pull requests or their reviews could not be read; see its last two sections. Check that the workflow token has pull-requests: read, then run the workflow again.")
-          sys.exit(1 if failed else 0)
+              print("::error::The report was written, but pull requests or their reviews could not be read; see its two review sections. Check that the workflow token has pull-requests: read, then run the workflow again.")
+          sys.exit(1 if failed or post_failed else 0)

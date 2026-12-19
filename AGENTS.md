@@ -167,6 +167,12 @@ covers unless its scope or risk changed.
   that opened a pull request posts no claim, release or handoff: the pull request says it.
 - Anything found mid-task is proposed and left: a comment on the record it belongs to, or a
   line on the Backlog issue with a suggested priority. Scope changes only on the owner's word.
+- At the weekly backlog review the Planner triages the report's "Found and left, not yet
+  triaged" section and records one disposition per line on the source pull request. It first
+  searches open and closed issues and the Backlog issue; an actionable change, feature or bug
+  becomes a sub-issue of the open record it belongs to, a comment on an existing issue, or a
+  new issue in Triage with one `kind:*`. The step readies nothing (Owner gates), and a
+  disposition is not a review, QA or verification.
 - A red bot pull request (Dependabot or any other automation) is fixed or closed at the next
   backlog review, never left rebasing. Where a repository lists a bot in
   `CONDUCTOR_BOT_AUTHORS`, that bot's pull request needs no record (ADR 0016); no session
