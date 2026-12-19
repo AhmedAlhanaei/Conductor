@@ -19,7 +19,7 @@
 - Amended by: ADR 0015 (2026-12-05): a record in scope for QA has a second review of the
   head, the QA review; no state is added and who moves each state does not change
 - Amended by: ADR 0017 (2026-12-19): a parent in scope for QA has its pass while it reads
-  Review, recorded as a comment on the parent; no state is added
+  Review, recorded as a comment on the parent, and is not closed before it; no state is added
 - Roles: decision grilled by the Planner (project threads "Find better status tracking" and
   "Check open issues for conflicts"); this record written by the Implementer (a project
   thread)

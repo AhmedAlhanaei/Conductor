@@ -9,9 +9,11 @@ would. It reads no diff: that is the Reviewer's work.
 
 A record labelled `qa:required`, in any repository. The label is the one fact to look for.
 
-- **By rule**: a top-level `kind:feature` record of an application repository. The Planner
-  applies the label to it when filing. QA is for the top-level record after its milestone,
-  so the Planner applies the label to no sub-issue.
+- **By rule**: a top-level record of an application repository that is `kind:feature`, or
+  a `kind:tracking` parent that holds a `kind:feature` sub-issue. The Planner applies the
+  label to it when filing, and to no task or sub-issue: QA is for the top-level record.
+- **QA is needed to close it.** A top-level record labelled `qa:required` is not closed as
+  completed before a passing QA result is recorded on it.
 - **By exception**: any record the owner labels, a sub-issue included. The owner may also
   remove the label from any record.
 - Conductor's own records: none.
@@ -24,20 +26,30 @@ A parent and its sub-issues, as the Planner files them in an application reposit
 
 | Record | Labels the Planner applies | QA |
 | --- | --- | --- |
-| #300 Saved searches (top-level, will be split) | `P2`, `kind:feature`, `qa:required` | one pass after #301 to #303 are closed, recorded as a comment on #300 |
+| #300 Saved searches (top-level, will be split) | `P2`, `kind:feature`, `qa:required` | one pass after #301 to #303 are closed, recorded as a comment on #300; #300 closes after it passes |
 | #301 Save a search (sub-issue of #300) | `P2`, `kind:feature` | none; its pull request needs `verify` and any required review |
 | #302 List and open saved searches (sub-issue) | `P2`, `kind:feature` | none |
 | #303 Delete a saved search (sub-issue) | `P2`, `kind:feature`, and `qa:required` added by the owner | task QA on its pull request before merge, by exception; `linked-task` holds it |
-| #310 Export as CSV (top-level, not split) | `P2`, `kind:feature`, `qa:required` | task QA on its own pull request before merge |
+| #310 Export as CSV (top-level, small) | `P2`, `kind:feature`, `qa:required` | one pass after #311 is closed, recorded as a comment on #310 |
+| #311 Export as CSV: the change (the one sub-issue of #310) | `P2`, `kind:feature` | none |
 
 ## When
 
-- **Milestone QA**: on a labelled parent, once, after its last sub-issue closes and the
-  parent reads Review. The build is the integration branch at a commit that contains every
-  child's merge. This is the default for split work.
-- **Task QA**: on a labelled record that its own pull request closes (a top-level record
-  that was not split, or a sub-issue the owner labelled): on the open pull request, on its
-  current head, before merge. A push makes a new head, and a new head needs a new pass.
+- **Milestone QA**: on a labelled top-level record, once, after its last sub-issue closes
+  and it reads Review, and before it is closed. Task-level QA is deferred to this pass. It
+  runs on the build the repository uses for QA, at a commit that contains every child's
+  merge: where the repository has a staging deploy, on staging after the owner deployed
+  that commit; where it has none, on a local run of the integration branch. No repository
+  is assumed to have staging. The order is: the sub-issues' pull requests merge, each with
+  its own verification and review; the build is deployed where there is a staging deploy;
+  QA runs; the result is recorded on the top-level record; the record closes on a pass.
+- **A top-level record keeps its work in sub-issues**, a small one in a single sub-issue,
+  as the page already says of a parent's own work. Its pull requests then close sub-issues,
+  the record stays open through the merge and any deploy, and QA can run afterwards.
+- **Task QA**: on a labelled record that its own pull request closes (a sub-issue the owner
+  labelled, or a labelled top-level record that was not given a sub-issue): on the open
+  pull request, on its current head, before merge, so it needs a build of that head. A push
+  makes a new head, and a new head needs a new pass.
 - **Release QA**: on the release candidate, after the owner decided to release and before
   the release tag (ADR 0012).
 - There is no sprint QA. A sprint that ends with a release candidate gets release QA.
@@ -53,17 +65,19 @@ results, one for each job.
 
 ## Where the build runs
 
-1. A preview or staging deploy of the head, where the repository has one. Starting a deploy
-   is the owner's step unless the repository's own page says otherwise.
-2. Otherwise a local run of the head, started by the commands in the repository's README,
-   on the owner's local machine. A thread reaches that computer only with the owner's
-   approval; without it, the owner starts the build and the thread works against it.
+1. A preview or staging deploy, where the repository has one: of the head for task QA, of
+   a commit that contains every child's merge for milestone QA. Starting a deploy is the
+   owner's step unless the repository's own page says otherwise; QA never deploys.
+2. Otherwise a local run of the same commit, started by the commands in the repository's
+   README, on the owner's local machine. A thread reaches that computer only with the
+   owner's approval; without it, the owner starts the build and the thread works against it.
 
 Stop and ask the owner when a pass needs a deploy, a credential, spending or live input
 (anything that acts on a real account or a real customer). Say in the review where the build
 ran and at which commit; a pass against any other commit than the head is not a pass of that
-head. For milestone QA the commit is one on the integration branch that contains every
-child's merge; a pass of an earlier commit is not a pass of the milestone.
+head. For milestone QA the commit is the one the tested build was made from, on the
+integration branch and containing every child's merge. A staging deploy that shows an
+earlier commit is not the milestone's build: stop and ask the owner for the deploy.
 
 ## The three parts of a pass
 
@@ -127,13 +141,15 @@ and the smoke list say; it is never the owner's Merge gate and never the Reviewe
 ## Milestone QA: a parent has no pull request
 
 A parent's work is in its children, and a parent never has a pull request of its own, so
-there is no head to review. The result of milestone QA is one comment on the parent record,
-in the form of a QA review with one more line at the end:
+there is no head to review. The result of milestone QA is one comment on the top-level
+record, in the form of a QA review with a `Covers:` line and a `Result:` line. `Result:` is
+always the last line; on a failure the `Findings` list comes before it:
 
 ```text
 QA: <runtime>
-Head: <40-character SHA of the integration branch commit the build ran from>
-Build: <preview or staging URL, or "local on <computer>", and how it was started>
+Head: <40-character SHA of the integration branch commit the build was made from>
+Build: <staging URL after the owner's deploy of Head, or "local on <computer>", and how it was started>
+Covers: <each sub-issue with its merge commit, or "every sub-issue; Head is at or after the last merge">
 
 Criteria
 1. <passed | failed | not QA's (test or inspection only)>: <what was tried and seen>
@@ -144,23 +160,30 @@ Smoke list
 Exploration
 - <what was tried>: <what was seen>
 
+Findings
+1. <only on a failure: criterion number or feature row>: steps to reproduce; expected; seen.
+
 Result: <passed | failed>
 ```
 
-- `Head:` is the identity of the tested build. The comment names the merge commit of each
-  child it covers, or says that `Head:` is at or after the last of them.
-- **Passed**: every criterion and every smoke row that was run is marked passed. The
-  Planner's closing report names this comment and its `Head:` in its evidence. A parent
-  labelled `qa:required` is not closed before there is one.
-- **Failed**: a `Findings` list as in a QA review. The Planner files each finding as a new
-  sub-issue of the parent, usually `kind:bug`, and the parent reads Implement again. After
-  those sub-issues close, a new pass runs on the new commit and is a new comment; the
-  failed comment is never edited into a pass.
+- `Head:` and `Build:` are the identity of the tested build: which commit, and where it ran.
+- **Passed**: every criterion and every smoke row that was run is marked passed, and there
+  is no `Findings` list. The Planner's closing report names this comment and its `Head:`
+  in its evidence. A top-level record labelled `qa:required` is not closed before there is
+  one.
+- **Failed**: the Planner files each finding as a new sub-issue of the record, usually
+  `kind:bug`, and the record reads Implement again. After those sub-issues close, and after
+  a new deploy where the build is on staging, a new pass runs on the new commit and is a
+  new comment; the failed comment is never edited into a pass.
+- Only the thread that ran the pass writes this comment. Nobody else records a pass, and a
+  comment that reports no run of the build is not one.
 - Nothing in GitHub reads this comment or stops the parent from closing without it. It is
   trust only: the closing report, and the Reviewer's check of a `review:required` parent,
   are where a missing pass shows.
 
-A worked example, on the parent #300 of the table above, after #301 to #303 merged:
+A worked example, invented for this page, on the parent #300 of the table above, after
+#301 to #303 merged. The repository in it has no staging deploy; with one, the `Build:`
+line would name the staging URL and the owner's deploy of `Head`:
 
 ```text
 QA: Codex cloud
@@ -180,16 +203,17 @@ Smoke list
 Exploration
 - Saved an empty search: refused with a message, as expected.
 
-Result: failed
-
 Findings
 1. Criterion 3: save a search, delete it, reload the page; expected it to stay gone; it is
    listed again.
+
+Result: failed
 ```
 
 The Planner files finding 1 as sub-issue #304 of #300, and #300 reads Implement. When #304
-has merged, a second comment in the same form, with the new `Head:` and `Result: passed`,
-is the pass the closing report names.
+has merged, a second run of the build at the new commit is recorded as a second comment in
+the same form. Only if that one ends `Result: passed` does the closing report name it and
+#300 close.
 
 ## Release QA
 

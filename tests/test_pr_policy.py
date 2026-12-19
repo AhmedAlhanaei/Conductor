@@ -1452,6 +1452,14 @@ class QaRequiredTests(PolicyTest):
         self.assertNotIn("requires QA", output)
         self.assertNotIn("QA review", output)
 
+    def test_the_one_sub_issue_of_a_labelled_tracking_parent_needs_no_qa_review(self):
+        # ADR 0017 points 6 and 9: a top-level record keeps its work in sub-issues, a small
+        # one in a single sub-issue, so the record stays open for the later pass.
+        parent = ["kind:tracking", "status:ready", "qa:required"]
+        fake = FakeGitHub(issues={42: (ready(category="kind:feature"), "OPEN"), 7: (parent, "OPEN")}, parents={42: 7})
+        output = self.assertAccepted(fake, APPROVAL_MODE="auto")
+        self.assertNotIn("requires QA", output)
+
     def test_a_labelled_sub_issue_is_held_whether_or_not_its_parent_is_labelled(self):
         # The explicit exception of ADR 0017: the owner's label on a sub-issue is enforced.
         for parent_extra in ((), ("qa:required",)):

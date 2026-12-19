@@ -40,13 +40,15 @@ A session holds one role at a time.
 - QA (a separate thread, only where a record is in scope; ADR 0015, ADR 0017): tries the
   running build and records a result that starts `QA: <runtime>`, on a runtime other than the
   Implementer's; never pushes. In scope: a record labelled `qa:required`. The Planner applies
-  it when filing a top-level `kind:feature` record of an application repository and to no
-  sub-issue; the owner may add or remove it on any record. A parent is tried once, on the
-  integration branch after its last sub-issue closes, and the result is a comment on the
-  parent; a labelled record that its own pull request closes is tried on that head before
-  merge, as a native GitHub review. Conductor's own records have none. Before a release tag,
-  release QA runs the whole of `docs/features.md` on the candidate. The parts of a pass and
-  the form of its result: `docs/qa.md`.
+  it when filing a top-level feature record of an application repository and to no task or
+  sub-issue; the owner may add or remove it on any record. A labelled top-level record is
+  tried once, after its last sub-issue closes, on staging after the owner's deploy where the
+  repository has one and on a local run of the integration branch otherwise; the result is a
+  comment on the record, and the record is not closed before a pass. A labelled record that
+  its own pull request closes is tried on that head before merge, as a native GitHub review.
+  Conductor's own records have none. Before a release tag, release QA runs the whole of
+  `docs/features.md` on the candidate. The parts of a pass and the form of its result:
+  `docs/qa.md`.
 
 Delegating a bounded piece to a sub-agent or another assistant never transfers ownership or
 the role; the result returns through the delegating session and is verified before it is

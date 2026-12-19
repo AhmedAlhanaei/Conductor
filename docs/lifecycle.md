@@ -122,8 +122,9 @@ unfinished children are Rejected.
 1. The last sub-issue closes and the parent reads Review, with no write by anyone.
 2. The parent is checked against its own success criteria: by a Reviewer on another
    runtime when it carries `review:required`, by the Planner otherwise. A parent labelled
-   `qa:required` also has its QA pass here, on the integration branch, recorded as one
-   comment on the parent (ADR 0017, [`qa.md`](qa.md)); a failure is a finding.
+   `qa:required` also has its QA pass here, on staging after the owner's deploy or on a
+   local run of the integration branch, recorded as one comment on the parent (ADR 0017,
+   [`qa.md`](qa.md)); a failure is a finding, and the parent is not closed before a pass.
 3. A finding becomes a new sub-issue, and the parent reads Implement again.
 4. Otherwise the Planner posts the closing report as the closing comment: every child with
    its pull request and merge SHA, one row per success criterion with its evidence, and
@@ -154,7 +155,7 @@ Flags are existing labels beside a state, never in place of it. The Implementer 
 | `kind:*` | the type of work, one per record; `kind:security` wins a tie; `kind:tracking` marks a parent that only holds sub-issues | whoever files; corrected at Ready |
 | `agent:*` | which assistant may implement; read once, when work starts; none means any | owner or Planner |
 | `review:required` | adds the review requirement to a record that would not have it | Planner at filing; owner anywhere |
-| `qa:required` | the record's running build is tried and the result starts `QA: <runtime>` (ADR 0015, ADR 0017, [`qa.md`](qa.md)): a native review of the head before merge where the record's own pull request closes it, read by `linked-task`; a comment on a parent after its last sub-issue closes | Planner at filing, on a top-level `kind:feature` record of an application repository and on no sub-issue; owner anywhere, a sub-issue included |
+| `qa:required` | the record's running build is tried and the result starts `QA: <runtime>` (ADR 0015, ADR 0017, [`qa.md`](qa.md)): a native review of the head before merge where the record's own pull request closes it, read by `linked-task`; a comment on a top-level record after its last sub-issue closes, needed before it is closed | Planner at filing, on a top-level feature record of an application repository and on no task or sub-issue; owner anywhere, a sub-issue included |
 | `blocked:owner` | Blocked: waiting on the owner, with a comment saying for what. It sits beside the priority, on a leaf or a parent, in any open state | owner or Planner |
 
 Conditions are read from GitHub; nobody sets or clears them.
