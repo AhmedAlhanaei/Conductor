@@ -33,3 +33,14 @@ jobs:
         run: ./actionlint -color
       - name: Test the linked-task checker
         run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Set up Java for the TLA+ models
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Download the TLA+ tools
+        run: curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+      - name: Check the checksum of the TLA+ tools
+        run: cd "$RUNNER_TEMP" && sha256sum -c "$GITHUB_WORKSPACE/specs/tla2tools.sha256"
+      - name: Check the TLA+ models
+        run: TLA_JAR="$RUNNER_TEMP/tla2tools.jar" specs/check.sh
