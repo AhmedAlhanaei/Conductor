@@ -275,6 +275,17 @@ publish outside GitHub from a session; skip, disable or quarantine a check to ge
 accounts or evade quotas; write through another assistant's identity or credit an assistant
 for work it did not do; put credentials in these files.
 
+## Models
+
+A record whose change has two writers, a queue, a lease, a retry or a re-run names a TLA+
+model in its acceptance criteria: its bugs are interleavings, which a test of one step does
+not reach (ADR 0019). Models live in `specs/<area>/`, one module with its `MC_*.cfg` configs.
+A config named `*_fails` must report the violation its `Violates:` line names; any other
+must hold. `specs/check.sh` runs them all on the pinned `tla2tools.jar`
+(`specs/tla2tools.sha256`), and `verify` runs it. A pull request that removes or weakens an
+invariant, or adds a constraint that hides a trace, needs `review:required` on its record. A
+model checks the design it states within its bound, not the code.
+
 ## Verification contract
 
 Run from the repository root on the exact head before any pull request or completion claim:
@@ -284,6 +295,7 @@ Run from the repository root on the exact head before any pull request or comple
 | Whitespace and conflict markers | `git diff --check`, `.` | no output, exit 0 |
 | Workflow lint | `actionlint`, `.` (actionlint 1.7.7, as `verify` installs it) | no output, exit 0 |
 | `linked-task` checker tests | `python3 -m unittest discover -s tests -p 'test_*.py'`, `.` | `OK`, exit 0 |
+| TLA+ models | `specs/check.sh`, `.` (Java 21; `TLA_JAR` names `tla2tools.jar` v1.8.0, as `verify` downloads it) | one `ok` line per config, exit 0 |
 
 A project created from this template replaces these rows with its own commands and keeps the
 cost defaults listed in the `ci.yml` header; `verify` in `.github/workflows/ci.yml` runs the
