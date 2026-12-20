@@ -109,11 +109,13 @@ def found_pull(number, body, *comments, merged=None, title="A change", total=Non
 
 class FakeGitHub:
     def __init__(self, issues=(), merged=(), opened=(), found=(), found_reported=None, found_stops_at=None,
-                 found_page_info=True, comment_fails=False, opened_reported=None, opened_unread_page=False):
+                 found_page_info=True, comment_fails=False, opened_reported=None, opened_unread_page=False,
+                 merged_reported=None, merged_unread_page=False, no_page_info=()):
         self.issues, self.merged, self.opened = list(issues), merged, opened
         self.found, self.found_reported, self.found_stops_at = found, found_reported, found_stops_at
         self.found_page_info, self.comment_fails = found_page_info, comment_fails
         self.opened_reported, self.opened_unread_page = opened_reported, opened_unread_page
+        self.merged_reported, self.merged_unread_page, self.no_page_info = merged_reported, merged_unread_page, no_page_info
         self.calls, self.comments, self.events, self.summary = [], [], [], ""
 
     def found_page(self, command):
@@ -149,11 +151,15 @@ class FakeGitHub:
             if isinstance(answer, str):
                 return subprocess.CompletedProcess(command, 1, "", answer)
             # two pages, as `--paginate --slurp` returns them
-            opened = "is:open" in search
-            count = len(answer) if not opened or self.opened_reported is None else self.opened_reported
-            unread = opened and self.opened_unread_page
+            which = "opened" if "is:open" in search else "merged"
+            reported = self.opened_reported if which == "opened" else self.merged_reported
+            count = len(answer) if reported is None else reported
+            unread = self.opened_unread_page if which == "opened" else self.merged_unread_page
             pages = [{"data": {"search": {"issueCount": count, "pageInfo": {"hasNextPage": True, "endCursor": "1"}, "nodes": list(answer)}}},
                      {"data": {"search": {"issueCount": count, "pageInfo": {"hasNextPage": unread, "endCursor": "2" if unread else None}, "nodes": []}}}]
+            if which in self.no_page_info:
+                for page in pages:
+                    del page["data"]["search"]["pageInfo"]
             return subprocess.CompletedProcess(command, 0, json.dumps(pages), "")
         raise AssertionError(f"unexpected command: {command}")
 
@@ -256,7 +262,8 @@ class UnreadMergeTests(unittest.TestCase):
 OPEN = "Open pull requests on which no counted review of the current head was found (head arrival unknown; not a staleness list)"
 OPEN_LINK = "https://github.com/owner/repo/pulls?q=is:pr+is:open"
 MAY_BE_INCOMPLETE = "This list reflects only what GitHub returned in this run and may be incomplete. "
-NO_SIGN = "No sign of incompleteness was detected, which is not proof of completeness. "
+NO_SIGN = "Status: no sign of incompleteness was detected, which is not proof of completeness. "
+UNVERIFIED = "Status: incomplete or unverified: "
 
 
 def open_text(report):
@@ -322,27 +329,28 @@ class UnreviewedHeadTests(unittest.TestCase):
         for fake in (FakeGitHub(), FakeGitHub(opened=[pull(65)]), FakeGitHub(opened="HTTP 502")):
             _, report = run_report(fake)
             note = open_note(report)
-            self.assertTrue(note.startswith(MAY_BE_INCOMPLETE), note)
+            self.assertTrue(note.startswith("Status: "), note)
+            self.assertIn(MAY_BE_INCOMPLETE, note)
             self.assertTrue(note.endswith(f"Manual path: [open pull requests]({OPEN_LINK})."), note)
         _, report = run_report(FakeGitHub(opened=[pull(65)]))
-        self.assertEqual(open_note(report), MAY_BE_INCOMPLETE + NO_SIGN + f"Manual path: [open pull requests]({OPEN_LINK}).")
+        self.assertEqual(open_note(report), NO_SIGN + MAY_BE_INCOMPLETE + f"Manual path: [open pull requests]({OPEN_LINK}).")
 
     def test_a_search_that_reports_more_than_it_returned_is_incomplete_or_unverified(self):
         code, report = run_report(FakeGitHub(opened=[pull(66)], opened_reported=3))
         self.assertEqual(code, 0)
-        self.assertIn("It is incomplete or unverified: the search reports 3 results and 1 were received. ", open_note(report))
-        self.assertNotIn("No sign", open_note(report))
+        self.assertTrue(open_note(report).startswith(UNVERIFIED + "the search reports 3 results and 1 were received. "), open_note(report))
+        self.assertNotIn("no sign", open_note(report))
         self.assertEqual(len(section(report, OPEN)), 1)
 
     def test_a_search_with_an_unread_further_page_is_incomplete_or_unverified(self):
         code, report = run_report(FakeGitHub(opened=[pull(67)], opened_unread_page=True))
         self.assertEqual(code, 0)
-        self.assertIn("It is incomplete or unverified: the search has a further page that was not read", open_note(report))
+        self.assertTrue(open_note(report).startswith(UNVERIFIED + "the search has a further page that was not read"), open_note(report))
 
     def test_an_empty_entry_in_the_answer_is_named_and_does_not_crash(self):
         code, report = run_report(FakeGitHub(opened=[None, pull(68)], opened_reported=2))
         self.assertEqual(code, 0, report)
-        self.assertIn("It is incomplete or unverified: 1 entries of the search came back empty in place of a pull request. ", open_note(report))
+        self.assertTrue(open_note(report).startswith(UNVERIFIED + "1 entries of the search came back empty in place of a pull request. "), open_note(report))
         self.assertEqual(section(report, OPEN), [opened_line(68, 30)])
 
     def test_reviews_with_a_further_page_and_no_counted_head_review_are_not_fully_read(self):
@@ -369,7 +377,7 @@ class UnreviewedHeadTests(unittest.TestCase):
         code, report = run_report(FakeGitHub(opened="HTTP 403: Resource not accessible by integration"))
         self.assertEqual(code, 1, report)
         self.assertIn("HTTP 403", section(report, OPEN)[0])
-        self.assertIn("It is incomplete or unverified: the search could not be read", open_note(report))
+        self.assertTrue(open_note(report).startswith(UNVERIFIED + "the search could not be read"), open_note(report))
         self.assertEqual(report.count("::error::"), 1)
 
     def test_the_workflow_reads_no_commit_date_and_no_push_time(self):
@@ -378,6 +386,115 @@ class UnreviewedHeadTests(unittest.TestCase):
         self.assertNotIn("/activity", text)
         self.assertNotIn("pushedDate", text)
         self.assertNotIn("for more than {stale_after.days} days\", waiting", text)
+
+
+MERGED = "Merged since 2026-11-23"
+MERGED_LINK = "https://github.com/owner/repo/pulls?q=is%3Apr+is%3Amerged+merged%3A%3E%3D2026-11-23"
+PARTIAL_REVIEWS = "the reviews of 1 pull requests were not fully read (a further page, or no page information)"
+
+
+def status_of(report, title_start):
+    """The status line that opens the section whose title starts with `title_start`."""
+    lines = report.splitlines()
+    return lines[next(index for index, line in enumerate(lines) if line.startswith("## " + title_start)) + 2]
+
+
+def link(number):
+    return f"https://github.com/owner/repo/pull/{number}"
+
+
+class SearchLimitTests(unittest.TestCase):
+    """Conductor #193: each review section opens with a status line and is never silently complete."""
+
+    def thousand(self, **fields):
+        return [pull(1000 + index, review(), **fields) for index in range(1000)]
+
+    def test_a_search_that_reports_more_than_the_cap_returns_is_incomplete(self):
+        code, report = run_report(FakeGitHub(merged=self.thousand(merged=days_ago(1)), merged_reported=1200,
+                                             opened=self.thousand(), opened_reported=1200))
+        self.assertEqual(code, 0)
+        status = status_of(report, MERGED)
+        self.assertTrue(status.startswith(UNVERIFIED + "the search reports 1200 results and 1000 were received; the search is at or above the 1000 results"), status)
+        self.assertTrue(status.endswith(f"Manual path: [merged pull requests since the cutover date]({MERGED_LINK})."), status)
+        self.assertTrue(open_note(report).startswith(UNVERIFIED + "the search reports 1200 results and 1000 were received; "), open_note(report))
+        self.assertIn(OPEN_LINK, open_note(report))
+
+    def test_a_search_that_returns_exactly_the_cap_is_incomplete_or_unverified(self):
+        code, report = run_report(FakeGitHub(merged=self.thousand(merged=days_ago(1)), opened=self.thousand()))
+        self.assertEqual(code, 0)
+        for status in (status_of(report, MERGED), open_note(report)):
+            self.assertTrue(status.startswith(UNVERIFIED + "the search is at or above the 1000 results one search can return"), status)
+            self.assertNotIn("were received", status)
+
+    def test_a_search_whose_page_state_is_unknown_is_incomplete_or_unverified(self):
+        fake = FakeGitHub(merged=[pull(80, review(), merged=days_ago(1))], opened=[pull(81, review())], no_page_info=("merged", "opened"))
+        code, report = run_report(fake)
+        self.assertEqual(code, 0)
+        for status in (status_of(report, MERGED), open_note(report)):
+            self.assertTrue(status.startswith(UNVERIFIED + "the search has a further page that was not read, or did not say whether it has one"), status)
+        code, report = run_report(FakeGitHub(merged=[pull(80, review(), merged=days_ago(1))], merged_unread_page=True))
+        self.assertEqual(code, 0)
+        self.assertIn(MERGED_LINK, status_of(report, MERGED))
+        self.assertTrue(status_of(report, MERGED).startswith(UNVERIFIED), report)
+
+    def test_reviews_whose_page_state_is_unknown_are_incomplete_or_unverified(self):
+        for state in ({}, {"pageInfo": None}, {"pageInfo": {"hasNextPage": None}}):
+            with self.subTest(state=state):
+                unread, reviewed, waiting = pull(82, merged=days_ago(1), title="Unread"), pull(83, review(), merged=days_ago(1)), pull(84, title="Open")
+                for entry in (unread, reviewed, waiting):
+                    entry["reviews"] = {"nodes": entry["reviews"]["nodes"], **state}
+                code, report = run_report(FakeGitHub(merged=[unread, reviewed], opened=[waiting]))
+                self.assertEqual(code, 0)
+                status = status_of(report, MERGED)
+                self.assertTrue(status.startswith(UNVERIFIED + "the reviews of 2 pull requests were not fully read"), status)
+                self.assertTrue(status.endswith(f"not read in full: {link(82)}, {link(83)}."), status)
+                self.assertEqual(len(section(report, MERGED)), 1)
+                self.assertTrue(section(report, MERGED)[0].endswith("; reviews not fully read: a review may exist)"))
+                self.assertTrue(open_note(report).endswith(f"not read in full: {link(84)}."), open_note(report))
+                self.assertIn("reviews not fully read: their page state is unknown, a review of this head may exist", section(report, OPEN)[0])
+
+    def test_reviews_with_a_further_page_name_the_pull_request_as_not_fully_read(self):
+        merged = [pull(85, merged=days_ago(2), title="Unread", more_reviews=True), pull(86, review(), merged=days_ago(1), more_reviews=True),
+                  pull(87, review(), merged=days_ago(1))]
+        code, report = run_report(FakeGitHub(merged=merged, opened=[pull(88, review(), more_reviews=True)]))
+        self.assertEqual(code, 0)
+        status = status_of(report, MERGED)
+        self.assertEqual(status, UNVERIFIED + "the reviews of 2 pull requests were not fully read (a further page, or no page information). "
+                         f"Manual path: [merged pull requests since the cutover date]({MERGED_LINK}); not read in full: {link(85)}, {link(86)}.")
+        items = section(report, MERGED)
+        self.assertEqual(len(items), 1, items)
+        self.assertTrue(items[0].startswith("#85 Unread (merged "), items)
+        self.assertTrue(items[0].endswith("; reviews not fully read: a review may exist)"), items)
+        self.assertEqual(open_note(report), UNVERIFIED + PARTIAL_REVIEWS + ". " + MAY_BE_INCOMPLETE
+                         + f"Manual path: [open pull requests]({OPEN_LINK}); not read in full: {link(88)}.")
+        self.assertEqual(section(report, OPEN), ["none found in the returned data"])
+
+    def test_a_search_and_reviews_read_in_full_below_the_cap_are_complete_and_list_what_they_listed_before(self):
+        merged = [pull(90, merged=days_ago(2), title="Unread"), pull(91, review(), merged=days_ago(1)), pull(92, merged="2026-11-23T17:00:00Z")]
+        code, report = run_report(FakeGitHub(merged=merged, opened=[pull(93, review()), pull(94, created=3, title="Open")]))
+        self.assertEqual(code, 0)
+        self.assertEqual(status_of(report, MERGED), "Status: complete.")
+        self.assertEqual(section(report, MERGED), [f"#90 Unread (merged {(NOW - datetime.timedelta(days=2)).date()})"])
+        self.assertNotIn(MERGED_LINK, report)
+        self.assertEqual(open_note(report), NO_SIGN + MAY_BE_INCOMPLETE + f"Manual path: [open pull requests]({OPEN_LINK}).")
+        self.assertEqual(section(report, OPEN), [opened_line(94, 3, "Open")])
+
+    def test_an_unreadable_search_is_never_complete_and_still_fails_the_run(self):
+        code, report = run_report(FakeGitHub(merged="HTTP 403: Resource not accessible by integration"))
+        self.assertEqual(code, 1, report)
+        status = status_of(report, MERGED)
+        self.assertTrue(status.startswith(UNVERIFIED + "the search could not be read (gh api graphql exit 1): HTTP 403"), status)
+        self.assertTrue(status.endswith(f"Manual path: [merged pull requests since the cutover date]({MERGED_LINK})."), status)
+        self.assertIn("HTTP 403", section(report, MERGED)[0])
+        self.assertEqual(report.count("::error::"), 1)
+
+    def test_the_header_states_both_limits(self):
+        header = WORKFLOW.read_text(encoding="utf-8").split("\nname:")[0]
+        self.assertIn("1,000 results", header)
+        self.assertIn("suspected, not verified, for the GraphQL", header)
+        self.assertIn("first 100 reviews of each pull request and does not paginate them", header)
+        self.assertNotIn("reviews(first: 100, after", WORKFLOW.read_text(encoding="utf-8"))
+        self.assertIn('REVIEW_CUTOVER = "2026-11-23T18:27:56Z"', WORKFLOW.read_text(encoding="utf-8"))
 
 
 class FailureTests(unittest.TestCase):

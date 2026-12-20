@@ -9,6 +9,13 @@
 # gives the opening date only, and the list is what GitHub returned in this run. A review counts
 # as `linked-task` counts it: submitted, by an owner, member, collaborator or bot, and, from
 # the pull request author's own login, only when its text starts with "Reviewer: <runtime>".
+# Two limits bound what the two review sections can see. GitHub documents 1,000 results for
+# one search of its REST API; the same limit is suspected, not verified, for the GraphQL
+# search this report uses, and the merged search starts at a fixed cutover, so it grows. The
+# query reads the first 100 reviews of each pull request and does not paginate them. Each of
+# the two sections therefore opens with a status line: a search or reviews that may have hit
+# a limit, or could not be read or checked, are named there with a manual path, and are
+# never reported as complete.
 # A last section, "Found and left, not yet triaged", reads the bodies and comments of the pull
 # requests merged since FOUND_CUTOVER (a third search, read page by page) and lists every
 # list item under their "## Found and left" heading that has no disposition: a comment on the
@@ -113,6 +120,8 @@ jobs:
                   signs.append("the search did not report its number of results")
               elif reported != len(nodes):
                   signs.append(f"the search reports {reported} results and {len(nodes)} were received")
+              if max(reported if isinstance(reported, int) else 0, len(nodes)) >= SEARCH_CAP:
+                  signs.append(f"the search is at or above the {SEARCH_CAP} results one search can return (documented for the REST API, suspected and not verified for this GraphQL search), so results may be hidden")
               empty = sum(1 for node in nodes if not node)
               if empty:
                   signs.append(f"{empty} entries of the search came back empty in place of a pull request")
@@ -283,6 +292,22 @@ jobs:
               return rows
 
           repo = os.environ["GITHUB_REPOSITORY"]
+          server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
+
+          def reviews_end(pull):
+              # False only when the reviews say they have no further page: the query reads the first
+              # 100 and does not paginate them. True is a further page; anything else is unknown.
+              reviews = pull.get("reviews") if isinstance(pull.get("reviews"), dict) else {}
+              return (reviews.get("pageInfo") or {}).get("hasNextPage")
+
+          def link_of(pull):
+              return pull.get("url") or f"{server}/{repo}/pull/{pull.get('number')}"
+
+          def partial_reviews(count):
+              return f"the reviews of {count} pull requests were not fully read (a further page, or no page information)"
+
+          def manual_path(label, link, partial):
+              return f"Manual path: [{label}]({link})" + ("; not read in full: " + ", ".join(partial) if partial else "") + "."
           priorities = [p.strip() for p in os.environ["PRIORITY_LABELS"].split(",") if p.strip()]
           blocked, prefix, tracking = os.environ["BLOCKED_LABEL"], os.environ["CATEGORY_PREFIX"], os.environ["TRACKING_LABEL"]
           ready = os.environ["READY_LABEL"]
@@ -327,18 +352,36 @@ jobs:
 
           failed = False
           cutover = moment(REVIEW_CUTOVER)
-          merged, problem, _ = pulls(f"is:merged merged:>={cutover.date()}")
+          # Each of the two review sections opens with one status line (Conductor #193). `complete` is
+          # claimed only when the search was read to its last page, reports as many results as were
+          # received, stays below SEARCH_CAP, and every pull request's reviews say they have no
+          # further page. Anything else is `incomplete or unverified`, with each reason and the manual
+          # path. The status adds no failing condition: the exit status is decided as before.
+          merged_link = f"{server}/{repo}/pulls?q=" + urllib.parse.quote_plus(f"is:pr is:merged merged:>={cutover.date()}")
+          merged, problem, merged_signs = pulls(f"is:merged merged:>={cutover.date()}")
+          merged_partial = []
           if problem:
-              failed, unread = True, [f"merged pull requests {problem}"]
+              failed, merged_signs, unread = True, [f"the search {problem}"], [f"merged pull requests {problem}"]
           else:
               merged = sorted((pull for pull in merged if pull.get("mergedAt") and moment(pull["mergedAt"]) >= cutover), key=lambda pull: pull["mergedAt"])
-              unread = [f"#{pull['number']} {pull['title']} (merged {moment(pull['mergedAt']).date()})" for pull in merged if not reviews_that_count(pull)]
+              unread = []
+              for pull in merged:
+                  fully_read = reviews_end(pull) is False
+                  if not fully_read:
+                      merged_partial.append(link_of(pull))
+                  if not reviews_that_count(pull):
+                      unread.append(f"#{pull['number']} {pull['title']} (merged {moment(pull['mergedAt']).date()}" + ("" if fully_read else "; reviews not fully read: a review may exist") + ")")
+              if merged_partial:
+                  merged_signs.append(partial_reviews(len(merged_partial)))
+          merged_status = ("Status: complete." if not merged_signs else
+                           "Status: incomplete or unverified: " + "; ".join(merged_signs) + ". " + manual_path("merged pull requests since the cutover date", merged_link, merged_partial))
           # Open pull requests on which no counted review of the current head was found (Conductor
           # #192). GitHub documents no source that proves when a head reached a pull request, so no
           # wait is computed and no stale period applies here: each line gives the opening date, as
           # the opening and nothing else, and the list is only what GitHub returned in this run.
           opened, problem, signs = pulls("is:open")
-          open_link = f"{os.environ.get('GITHUB_SERVER_URL') or 'https://github.com'}/{repo}/pulls?q=is:pr+is:open"
+          open_link = f"{server}/{repo}/pulls?q=is:pr+is:open"
+          open_partial = []
           if problem:
               failed, signs, unreviewed = True, [f"the search {problem}"], [f"open pull requests {problem}"]
           else:
@@ -352,9 +395,11 @@ jobs:
                   head = (pull.get("headRefOid") or "").lower()
                   reviews = pull.get("reviews") if isinstance(pull.get("reviews"), dict) else {}
                   missing = ([] if head else ["head SHA"]) + ([] if isinstance(reviews.get("nodes"), list) else ["reviews"])
+                  more = reviews_end(pull)
+                  if more is not False:
+                      open_partial.append(link_of(pull))
                   if head and any(((review.get("commit") or {}).get("oid") or "").lower() == head for review in reviews_that_count(pull)):
                       continue
-                  more = (reviews.get("pageInfo") or {}).get("hasNextPage")
                   opened_at = opening(pull)
                   name = (f"[#{pull.get('number')}]({pull['url']})" if pull.get("url") else f"#{pull.get('number')}") + f" {pull.get('title') or ''}"
                   unreviewed.append(f"{name} (head {head[:7] or 'unknown'}: arrival unknown; "
@@ -362,15 +407,18 @@ jobs:
                                     + (", draft" if pull.get("isDraft") else "")
                                     + (f"; not verified: {' and '.join(missing)} missing" if missing else
                                        "; reviews not fully read: a review of this head may exist" if more is True else
-                                       "; not verified: the reviews did not say whether they have a further page" if more is not False else "")
+                                       "; reviews not fully read: their page state is unknown, a review of this head may exist" if more is not False else "")
                                     + ")")
-          unreviewed_note = ("This list reflects only what GitHub returned in this run and may be incomplete. "
-                             + ("It is incomplete or unverified: " + "; ".join(signs) + ". " if signs else "No sign of incompleteness was detected, which is not proof of completeness. ")
-                             + f"Manual path: [open pull requests]({open_link}).")
+              if open_partial:
+                  signs.append(partial_reviews(len(open_partial)))
+          # This section never says "complete": with no sign of an incomplete read it says so, and
+          # that this is not proof (Conductor #192, rule 6e).
+          unreviewed_note = ("Status: " + ("incomplete or unverified: " + "; ".join(signs) if signs else "no sign of incompleteness was detected, which is not proof of completeness")
+                             + ". This list reflects only what GitHub returned in this run and may be incomplete. "
+                             + manual_path("open pull requests", open_link, open_partial))
 
           # Found and left, not yet triaged (Conductor #189). Report only: nothing below sets a
           # failing exit status, and what could not be read is named in the section.
-          server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
           run_link = f"{server}/{repo}/actions" + (f"/runs/{os.environ['GITHUB_RUN_ID']}" if os.environ.get("GITHUB_RUN_ID") else "")
           found_cutover = moment(FOUND_CUTOVER)
           search_link = f"{server}/{repo}/pulls?q=" + urllib.parse.quote_plus(f"is:pr is:merged merged:>={FOUND_CUTOVER}")
@@ -489,7 +537,8 @@ jobs:
           section("Owner-blocked: confirm the blocker still holds", blocked_list)
           section("Tracking records: confirm open children remain", tracking_list)
           section(f"Assigned but silent for more than {2 * stale_after.days} days (stale or unknown, not proof of abandonment)", stale_owner)
-          section(f"Merged since {cutover.date()} with no review: merged unread, for a Reviewer on another runtime to read", unread)
+          lines.extend([f"## Merged since {cutover.date()} with no review: merged unread, for a Reviewer on another runtime to read", "",
+                        merged_status, ""] + ([f"- {item}" for item in unread] or ["- none"]) + [""])
           lines.extend(["## Open pull requests on which no counted review of the current head was found (head arrival unknown; not a staleness list)", "",
                         unreviewed_note, ""] + ([f"- {item}" for item in unreviewed] or ["- none found in the returned data"]) + [""])
           closing_line = "Anything arising from this report is filed as a record in Triage, or as a sub-issue of the open record it belongs to. Filing needs no approval; Ready, Merge and Reject stay the owner's."
