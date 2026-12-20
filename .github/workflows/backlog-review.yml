@@ -23,6 +23,11 @@
 # report prints. It reports only: it files nothing, gates nothing and never fails the run.
 # The full report goes to the run log first, then to the job summary, then to the comment;
 # an output that would be too long takes a reduced or compact form that says so.
+# Triage lists the open tasks without the readiness label. The notebook issue is left out of
+# it only when CONDUCTOR_BACKLOG_REVIEW_ISSUE is a plain issue number that an open issue this
+# report read has; otherwise nothing is left out and one line in the section says why the
+# notebook could not be identified. A task that carries the readiness label and lacks a
+# priority or exactly one category is listed in a section of its own, not in Triage.
 # Repository variables (all optional):
 #   CONDUCTOR_PRIORITY_LABELS   comma-separated highest first, default "P0,P1,P2,P3"
 #   CONDUCTOR_BLOCKED_LABEL     default "blocked:owner"
@@ -323,21 +328,33 @@ jobs:
           def updated(issue):
               return moment(issue["updatedAt"])
 
-          triage, untouched, blocked_list, tracking_list, stale_owner = [], [], [], [], []
+          triage, unlabelled_ready, untouched, blocked_list, tracking_list, stale_owner = [], [], [], [], [], []
+          # The notebook is left out of Triage only when it is exactly configured (Conductor #194):
+          # the variable is a plain issue number and an open issue this report read has it. No label
+          # decides it. Otherwise nothing is left out and the section says why it could not tell.
+          if not review_issue:
+              notebook_doubt = "`CONDUCTOR_BACKLOG_REVIEW_ISSUE` is not set"
+          elif not re.fullmatch(r"[1-9][0-9]*", review_issue, re.ASCII):
+              notebook_doubt = "`CONDUCTOR_BACKLOG_REVIEW_ISSUE` is not a plain issue number"
+          elif not any(str(issue["number"]) == review_issue for issue in issues):
+              notebook_doubt = f"`CONDUCTOR_BACKLOG_REVIEW_ISSUE` names #{review_issue}, which is not among the open issues this report read"
+          else:
+              notebook_doubt = ""
           by_priority = {p: [] for p in priorities}
           for issue in issues:
               names = labels(issue)
               is_tracking = tracking in names
               found = [p for p in priorities if p in names]
               categories = [name for name in names if name.startswith(prefix)]
-              # Triage is every open task without the readiness label; the notebook issue this
-              # report is posted on is not a record. Blocked is a flag and never stands in for
-              # a priority, so a task with the marker alone still lacks one.
+              # Triage is every open task without the readiness label; the exactly configured
+              # notebook issue is not a record. A task that carries the label and lacks a priority
+              # or a category has a section of its own. Blocked is a flag and never stands in for a
+              # priority, so a task with the marker alone still lacks one.
               lacks = (["no priority"] if not found and not is_tracking else []) + (["no category"] if len(categories) != 1 else [])
-              if ready not in names and str(issue["number"]) != review_issue:
+              if ready not in names and (notebook_doubt or str(issue["number"]) != review_issue):
                   triage.append(ref(issue) + (f" ({', '.join(lacks)})" if lacks else ""))
               elif ready in names and lacks:
-                  triage.append(f"{ref(issue)} (carries `{ready}`, {', '.join(lacks)})")
+                  unlabelled_ready.append(f"{ref(issue)} ({', '.join(lacks)})")
               for p in found:
                   by_priority[p].append(issue)
               if found and now - updated(issue) > stale_after:
@@ -532,7 +549,10 @@ jobs:
           def section(title, items):
               lines.extend([f"## {title}", ""] + ([f"- {item}" for item in items] or ["- none"]) + [""])
           section("Highest open priority, oldest first", [ref(i) for i in sorted(by_priority[highest], key=lambda i: i["createdAt"])] if highest else [])
-          section(f"Triage: open without `{ready}`, and any task without one priority and one category", triage)
+          lines.extend([f"## Triage: open without `{ready}`", ""]
+                       + ([f"The notebook issue could not be identified: {notebook_doubt}. Nothing is left out of this list, and the notebook, if there is one, may be among the entries.", ""] if notebook_doubt else [])
+                       + ([f"- {item}" for item in triage] or ["- none"]) + [""])
+          section(f"Carries `{ready}` without one priority and one category", unlabelled_ready)
           section(f"Priority untouched for more than {stale_after.days} days", untouched)
           section("Owner-blocked: confirm the blocker still holds", blocked_list)
           section("Tracking records: confirm open children remain", tracking_list)

@@ -217,7 +217,8 @@ class TriageTests(unittest.TestCase):
         fake = FakeGitHub(issues=[issue(4, "blocked:owner", "kind:chore", "status:ready", title="Blocked only"),
                                   issue(5, "P1", "blocked:owner", "kind:chore", "status:ready", title="Blocked beside")])
         _, report = run_report(fake)
-        self.assertEqual(section(report, "Triage"), ["#4 Blocked only (carries `status:ready`, no priority)"])
+        self.assertEqual(section(report, "Triage"), ["none"])
+        self.assertEqual(section(report, READY_UNLABELLED), ["#4 Blocked only (no priority)"])
         self.assertEqual(section(report, "Owner-blocked"), ["#4 Blocked only", "#5 Blocked beside"])
 
     def test_the_notebook_issue_and_a_tracking_parent_are_not_missing_anything(self):
@@ -230,6 +231,120 @@ class TriageTests(unittest.TestCase):
         _, report = run_report(FakeGitHub())
         self.assertNotIn("propose, wait for approval, then file", report)
         self.assertIn("Filing needs no approval", report)
+
+
+READY_UNLABELLED = "Carries `status:ready` without one priority and one category"
+NOTEBOOK_FLAG = "The notebook issue could not be identified: "
+NOTHING_LEFT_OUT = ". Nothing is left out of this list, and the notebook, if there is one, may be among the entries."
+
+
+def triage_flag(report):
+    """The flag line of the Triage section, or None: the one line there that is no list item."""
+    lines = report.splitlines()
+    start = next(index for index, line in enumerate(lines) if line.startswith("## Triage"))
+    end = next(index for index in range(start + 1, len(lines)) if lines[index].startswith("## "))
+    extra = [line for line in lines[start + 1:end] if line and not line.startswith("- ")]
+    return extra[0] if len(extra) == 1 else (None if not extra else extra)
+
+
+class NotebookTests(unittest.TestCase):
+    """Conductor #194, criterion 1: only the exactly configured open notebook leaves Triage."""
+
+    ISSUES = [issue(66, "kind:tracking", title="Backlog"), issue(7, "kind:tracking", title="Parent"),
+              issue(8, "P2", "kind:chore", title="Waiting")]
+    EVERYTHING = ["#66 Backlog", "#7 Parent", "#8 Waiting"]
+
+    def test_the_configured_open_notebook_is_left_out_without_a_flag(self):
+        code, report = run_report(FakeGitHub(issues=self.ISSUES), REVIEW_ISSUE="66")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(section(report, "Triage"), ["#7 Parent", "#8 Waiting"])
+        self.assertIsNone(triage_flag(report))
+        self.assertNotIn(NOTEBOOK_FLAG, report)
+
+    def test_an_unset_variable_leaves_nothing_out_and_flags_it(self):
+        for value in ("", "   "):
+            with self.subTest(value=value):
+                code, report = run_report(FakeGitHub(issues=self.ISSUES), REVIEW_ISSUE=value)
+                self.assertEqual(code, 0, report)
+                self.assertEqual(section(report, "Triage"), self.EVERYTHING)
+                self.assertEqual(triage_flag(report), NOTEBOOK_FLAG + "`CONDUCTOR_BACKLOG_REVIEW_ISSUE` is not set" + NOTHING_LEFT_OUT)
+
+    def test_a_variable_that_is_not_a_plain_issue_number_leaves_nothing_out_and_flags_it(self):
+        for value in ("backlog", "#66", "66a", "066", "-66", "6 6", "66.0", "\u0666\u0666"):
+            with self.subTest(value=value):
+                fake = FakeGitHub(issues=self.ISSUES)
+                code, report = run_report(fake, REVIEW_ISSUE=value)
+                self.assertEqual(section(report, "Triage"), self.EVERYTHING)
+                self.assertEqual(triage_flag(report),
+                                 NOTEBOOK_FLAG + "`CONDUCTOR_BACKLOG_REVIEW_ISSUE` is not a plain issue number" + NOTHING_LEFT_OUT)
+                # The exit status is decided as before: the post is attempted with the value as given.
+                self.assertEqual(code, 0, report)
+                self.assertEqual(fake.comments[0][0], value)
+
+    def test_a_variable_that_names_no_open_issue_leaves_nothing_out_and_flags_it(self):
+        fake = FakeGitHub(issues=self.ISSUES)
+        code, report = run_report(fake, REVIEW_ISSUE="99")
+        self.assertEqual(code, 0, report)
+        self.assertEqual(section(report, "Triage"), self.EVERYTHING)
+        self.assertEqual(triage_flag(report), NOTEBOOK_FLAG + "`CONDUCTOR_BACKLOG_REVIEW_ISSUE` names #99, which is not among "
+                         "the open issues this report read" + NOTHING_LEFT_OUT)
+        self.assertEqual(fake.comments[0][0], "99")
+
+    def test_no_label_decides_the_notebook(self):
+        # A tracking record without the readiness label is never taken for the notebook.
+        issues = [issue(66, title="Backlog"), issue(7, "kind:tracking", title="Parent")]
+        _, report = run_report(FakeGitHub(issues=issues), REVIEW_ISSUE="66")
+        self.assertEqual(section(report, "Triage"), ["#7 Parent"])
+        _, report = run_report(FakeGitHub(issues=issues))
+        self.assertEqual(section(report, "Triage"), ["#66 Backlog (no priority, no category)", "#7 Parent"])
+
+    def test_a_failed_post_fails_the_run_as_before_whatever_the_flag_says(self):
+        for value in ("66", "99", "backlog"):
+            with self.subTest(value=value):
+                code, _ = run_report(FakeGitHub(issues=self.ISSUES, comment_fails=True), REVIEW_ISSUE=value)
+                self.assertEqual(code, 1)
+
+    def test_a_configured_notebook_that_is_ready_is_not_in_triage_either(self):
+        issues = [issue(66, "kind:tracking", "status:ready", title="Backlog"), issue(8, "P2", "kind:chore", title="Waiting")]
+        _, report = run_report(FakeGitHub(issues=issues), REVIEW_ISSUE="66")
+        self.assertEqual(section(report, "Triage"), ["#8 Waiting"])
+        self.assertIsNone(triage_flag(report))
+
+
+class ReadyWithoutLabelsTests(unittest.TestCase):
+    """Conductor #194, criterion 2: a Ready record that lacks a label has a section of its own."""
+
+    def test_a_ready_record_without_a_priority_or_a_category_is_in_its_own_section(self):
+        issues = [issue(1, "kind:chore", "status:ready", title="No priority"), issue(2, "P2", "status:ready", title="No category"),
+                  issue(3, "P2", "kind:chore", "kind:bug", "status:ready", title="Two categories"),
+                  issue(4, "status:ready", title="Neither")]
+        code, report = run_report(FakeGitHub(issues=issues))
+        self.assertEqual(code, 0, report)
+        self.assertEqual(section(report, READY_UNLABELLED), ["#1 No priority (no priority)", "#2 No category (no category)",
+                                                             "#3 Two categories (no category)", "#4 Neither (no priority, no category)"])
+        self.assertEqual(section(report, "Triage"), ["none"])
+
+    def test_a_ready_record_with_both_is_in_neither(self):
+        _, report = run_report(FakeGitHub(issues=[issue(1, "P2", "kind:chore", "status:ready", title="Complete")]))
+        self.assertEqual(section(report, READY_UNLABELLED), ["none"])
+        self.assertEqual(section(report, "Triage"), ["none"])
+
+    def test_a_ready_tracking_parent_without_a_priority_is_not_listed(self):
+        _, report = run_report(FakeGitHub(issues=[issue(7, "kind:tracking", "status:ready", title="Parent")]))
+        self.assertEqual(section(report, READY_UNLABELLED), ["none"])
+        self.assertEqual(section(report, "Triage"), ["none"])
+
+    def test_a_record_that_is_not_ready_and_lacks_a_label_stays_in_triage_with_its_note(self):
+        issues = [issue(1, "kind:chore", title="No priority"), issue(2, "P2", title="No category")]
+        _, report = run_report(FakeGitHub(issues=issues), REVIEW_ISSUE="66")
+        self.assertEqual(section(report, "Triage"), ["#1 No priority (no priority)", "#2 No category (no category)"])
+        self.assertEqual(section(report, READY_UNLABELLED), ["none"])
+
+    def test_the_section_follows_triage_and_changes_no_exit_status(self):
+        code, report = run_report(FakeGitHub(issues=[issue(1, "status:ready", title="Neither")]))
+        self.assertEqual(code, 0, report)
+        self.assertLess(report.index("## Triage: open without `status:ready`\n"), report.index("## " + READY_UNLABELLED))
+        self.assertNotIn("carries `status:ready`", report)
 
 
 class UnreadMergeTests(unittest.TestCase):
