@@ -14,6 +14,10 @@
 - Amends: nothing. It adds one practice and one row to the verification contract. ADR 0011
   (states, native reviews), ADR 0010 (reusable workflows) and ADR 0012 (releases) stay as
   they are
+- Amended by: #210 (2026-12-25), in decision 5 only: the jar is committed as
+  `specs/tla2tools.jar` and `verify` no longer downloads it. The dated paragraphs below
+  (decision 5, the owner's decisions, Limitations) carry the change; the earlier text stays
+  as written
 - Release: none. `pr-policy.yml` and what an adopter calls or copies are unchanged
 - Roles: model and plan by a Claude session with the owner (thread "Plan how to use TLA+
   for our specs", 2026-12-15); this record written by the Implementer (a project thread)
@@ -59,6 +63,18 @@ order of their steps within a bound. The first model, of the merge gate, was wri
    `Build-TimeStamp: 2026-12-16T02:21:33.585Z` and `X-Git-Revision:
    7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e`). `verify` and `specs/check.sh` both refuse a
    jar with another checksum.
+
+   Since #210 (2026-12-25): the jar is committed as `specs/tla2tools.jar` and `verify`
+   reads that file; nothing is downloaded. The committed jar is the one the `v1.8.0`
+   address served on 2026-12-25, SHA-256
+   `9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1` (4,515,175 bytes,
+   two downloads on 2026-12-25 06:30 and 06:31 UTC that agree; its manifest reads
+   `Build-TimeStamp: 2026-12-24T20:11:34.242Z` and `X-Git-Revision:
+   cc8aa015febd8504d74f19b475da489848af9de9`). `specs/tla2tools.sha256` holds that
+   checksum, and `verify` and `specs/check.sh` still refuse a jar with another one, so a
+   changed file in the repository is caught as a changed download was. Locally:
+   `TLA_JAR=specs/tla2tools.jar specs/check.sh`. The jar carries its own licence files
+   (`License.txt`, `META-INF/LICENSE.md` and those of the libraries it bundles).
 6. Review. A pull request that removes or weakens an invariant, adds a constraint that
    hides a trace, or turns a passing config into a `_fails` one needs `review:required` on
    its record. No check enforces this; it is the Planner's when filing and the Reviewer's
@@ -82,6 +98,15 @@ showed a build of 2026-12-16. Three choices were put to the owner: pin `v1.7.4`,
 `v1.8.0` with the checksum of the day, or commit the jar. The owner answered "Keep v1.8.0"
 (02:39 UTC, passed to the project thread from another of the owner's chats; the handoff
 comment on #186 carries the evidence).
+
+On 2026-12-25 the address served another jar again and `verify` failed on every pull
+request (first seen on pull request 209). #210 put the same three choices to the owner,
+with "keep `v1.8.0` with the checksum of the day" as the default. The project coordinator
+then told the owner in the project chat (06:28 UTC) that readying #210 would mean
+committing the jar and would cover one download into the cloud workspace to make that copy
+and run the models; `status:ready` was applied to #210 by the owner's login at 06:29 UTC.
+That label after that message is the evidence for "commit the jar"; the owner's own words
+naming the choice are not on record.
 
 ## What the merge-gate model shows
 
@@ -111,6 +136,12 @@ Read from `specs/check.sh` on 2026-12-20, TLA+ tools as pinned, Java 21:
   other: a record, a pull request, the new jar's models run and their verdicts and state
   counts compared with the table above. The owner chose this over a release whose jar does
   not change.
+- Since #210 (2026-12-25) the point above no longer holds as written: the jar changed
+  upstream again on or before 2026-12-25 (a build of 2026-12-24), and the jar is now
+  committed, so upstream can no longer break `verify`. The cost moved: the repository
+  carries a 4.5 MB binary, and the tool is updated only by a record that replaces the file
+  and its checksum together and re-runs the models. The committed jar is a nightly build
+  behind a release address, not a fixed release.
 - A model checks the design it states, within its bound (`MaxPushes = 2`, one pull
   request, one reviewer), not the code of `pr-policy.yml`. Nothing ties the two together:
   a change to the checker that the model does not follow leaves the model green and wrong.
