@@ -5,8 +5,9 @@
 # "\* Violates: <Name>" line names (TLC exit 12). Any other config must report none
 # (TLC exit 0). One line per config; exit 1 on any mismatch.
 #
-# The jar is tla2tools.jar v1.8.0, checked against specs/tla2tools.sha256 before use:
-#   TLA_JAR=/path/to/tla2tools.jar specs/check.sh     (default: ./tla2tools.jar)
+# The jar is specs/tla2tools.jar, committed (ADR 0019) and checked against
+# specs/tla2tools.sha256 before use:
+#   TLA_JAR=specs/tla2tools.jar specs/check.sh        (default: ./tla2tools.jar)
 # Each directory under specs/ that holds a config holds exactly one .tla module.
 set -u
 
