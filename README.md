@@ -297,7 +297,7 @@ that breaks the rule; the record, the pull request and the review are where it s
 | The "Found and left" lines of merged pull requests are triaged at the weekly backlog review, one disposition per line on the source pull request | The listing: the weekly report of `backlog-review.yml`, which names each line of the pull requests merged since 2026-11-28 18:17 UTC that has no disposition bound to it, and says when its read was incomplete; it reports and blocks nothing. Triaging the lines, the search for duplicates first and the quality of a disposition are trust only |
 | Three levels; related work is a sub-issue; the Planner's closing report on the parent | Trust only |
 | Selection order; `agent:*` labels; no claim, release or milestone comment from the Implementer; one handoff comment when a session stops without a pull request | Trust only |
-| One role per session; the Planner and the Reviewer never push; at most two threads in parallel | Trust only |
+| One role per session; the Planner and the Reviewer never push; at most four threads in parallel, on records that share no files | Trust only |
 | Stay inside the record's allowed paths; take exactly the task given; never widen scope | Trust only |
 | The push budget; a red check fixed locally before the next push; work in progress never pushed to a pull request | Trust only |
 | The verification ledger and the evidence table in the pull request body | Trust only (the template asks for them) |
