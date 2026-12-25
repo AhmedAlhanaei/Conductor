@@ -52,10 +52,10 @@ A session holds one role at a time.
 
 Delegating a bounded piece to a sub-agent or another assistant never transfers ownership or
 the role; the result returns through the delegating session and is verified before it is
-reported. Usually one thread works a project at a time; at most two run in parallel, on
-distinct records and branches, with a conflict review for anything they share. In `auto` a
-readied sub-issue is the go-ahead to start its thread; in `manual` the Planner proposes the
-thread and waits for the owner.
+reported. Usually one thread works a project at a time; at most four run in parallel, on
+distinct records and branches that share no files, with a conflict review for anything they
+share. In `auto` a readied sub-issue is the go-ahead to start its thread; in `manual` the
+Planner proposes the thread and waits for the owner.
 
 ## Identity and attribution
 
