@@ -11,7 +11,11 @@ task's prompt is then replaced with the merged text.
 
 Status, 2026-12-30: the scheduled task "Auto-start check" exists since 2026-12-20 and fires
 at minute 25 of every hour. `AhmedAlhanaei/Conductor` is `live` (#183, on the owner's
-message of 2026-12-25 09:09 UTC); the other three repositories are `off` until #160. Until
+message of 2026-12-25 09:09 UTC); the other three repositories are `off` until #160.
+`AhmedAlhanaei/murbeh` is marked `starts on Ready` (#214, on the owner's message of
+2026-12-30 06:36 UTC): once #160 sets it `live`, a free Ready record there gets its thread
+without a proposal, and every merge there stays the owner's. The mark does nothing while
+the setting is `off`. Until
 the task is pointed at the check thread and carries the text below, it still fires into the
 project coordinator with the text before #212, section 0 fails there and nothing starts.
 Evidence is in ADR 0013.
@@ -35,17 +39,21 @@ the file differ (section 6), and end the run.
 
 ### 1. Covered repositories
 
-| Repository | Setting | Backlog issue |
-| --- | --- | --- |
-| `AhmedAlhanaei/Conductor` | `live` | #66 |
-| `AhmedAlhanaei/gachabot` | `off` | `unknown` |
-| `AhmedAlhanaei/Media-Studio` | `off` | `unknown` |
-| `AhmedAlhanaei/murbeh` | `off` | `unknown` |
+| Repository | Setting | Backlog issue | Mark |
+| --- | --- | --- | --- |
+| `AhmedAlhanaei/Conductor` | `live` | #66 | none |
+| `AhmedAlhanaei/gachabot` | `off` | `unknown` | none |
+| `AhmedAlhanaei/Media-Studio` | `off` | `unknown` | none |
+| `AhmedAlhanaei/murbeh` | `off` | `unknown` | `starts on Ready` |
 
 - `off`: do not search the repository.
 - `report-only`: read everything, ask for nothing, assign nothing, propose nothing; report
   as section 6 says.
 - `live`: start or propose as sections 4 and 5 say.
+- Mark `starts on Ready`: the owner named this repository. Where its approval mode is
+  `manual`, section 5 starts and assigns there as it does in `auto`, and changes nothing
+  else: every merge there stays the owner's. A mark does nothing while the setting is
+  `off`, and only a pull request to this file on the owner's own message adds one.
 
 ### 2. Search
 
@@ -109,13 +117,17 @@ Only for a candidate in a `live` repository:
 
 1. Read the "Lifecycle" and "Approval mode" lines of the repository's `AGENTS.md` on its
    default branch. If the project is Parked or Closed, do nothing for this repository.
-2. If the approval mode line says `auto`: ask the project coordinator, in one message, to
+2. If the approval mode line says `auto`, or it says `manual` and section 1 marks the
+   repository `starts on Ready`: ask the project coordinator, in one message, to
    start one Implementer thread for the record, with the record's number and repository and
-   the instruction to follow the page's Task start and Task finish. Then assign the issue to
+   the instruction to follow the page's Task start and Task finish. For a marked `manual`
+   repository the message also says that the thread stops at the Merge gate and arms no
+   auto-merge. Then assign the issue to
    the owner's login and read the assignee back in the same run. The assignment is the only
    write this check makes on GitHub; it takes the record out of the next run's search, so a
    record is asked for once.
-3. If the mode is `manual`, or the line is missing or says anything else (`unknown`): ask
+3. If the mode is `manual` and the repository is not marked, or the line is missing or says
+   anything else (`unknown`), marked or not: ask
    for no thread and assign nothing. Ask the coordinator to propose the thread to the owner
    in the project chat, and wait for the owner's answer. Propose a record once: do not
    repeat a proposal you already passed on and the owner has not answered.
@@ -134,8 +146,8 @@ coordinator, which passes it to the owner there. Send one only when one of these
 - A stop condition was met (section 7).
 - A `report-only` repository has a result that differs from the last report posted for it.
   The report has one line per Ready record of that repository: the number, then "would
-  start", "would propose (mode `manual` or `unknown`)", or the first condition that holds it
-  back, in the words of sections 3 and 4.
+  start", "would propose (mode `manual` without a mark, or `unknown`)", or the first
+  condition that holds it back, in the words of sections 3 and 4.
 
 On any other run post nothing and message nobody: a quiet run is silent, and the
 coordinator is not woken. Do not copy the title or body of an

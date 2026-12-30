@@ -7,7 +7,10 @@
   at 16:47 UTC; both recorded in comments on #157
 - Amended by: the section "Live on Conductor (#183)" below, which changes no decision; the
   section "The check thread (#212)" below, which changes decision 1 in one point: the
-  scheduled task fires into one standing project thread, not into the project coordinator
+  scheduled task fires into one standing project thread, not into the project coordinator;
+  the section "Start on Ready in a `manual` repository the owner names (#214)" below, which
+  changes decision 5 in one point: a `manual` repository that the instruction file marks
+  `starts on Ready` is started and assigned like an `auto` one
 - Date: 2026-11-28
 - Deciders: repository owner
 - Task record: #158 (slice 1 of #157, the top-level record)
@@ -307,6 +310,57 @@ check thread: a fired run that reads every Ready record and passes section 0 wor
 a fired run on a private repository in `report-only`, an assignment made by the check
 thread on a record it asked for and seen in the next run's search, and a quiet run that
 wakes nobody. Their evidence is added here when it exists.
+
+## Start on Ready in a `manual` repository the owner names (#214)
+
+The owner's message of 2026-12-30 06:36 UTC, spoken on a voice call in another claude.ai
+chat and relayed into the claude.ai project "Conductor": "So start ready issues by
+themselves in Morbeh". The words were transcribed from speech; the Planner and the
+Implementer read "Morbeh" as `AhmedAlhanaei/murbeh`. The record #214 states the other half
+as the owner's: every merge there stays his.
+
+What this changes in decision 5: "In a repository whose approval mode is `manual` or
+`unknown`, the check proposes the thread to the owner and waits" gains one exception. A
+`manual` repository that `docs/auto-start-check.md` marks `starts on Ready` is treated in
+section 5 of the instruction text like an `auto` one, for starting and assigning only: the
+check thread asks the coordinator for the Implementer thread and assigns the issue, with no
+proposal. The section "A `manual` or `unknown`-mode repository" above still holds for every
+repository that is not marked, and for a marked one whose approval mode line is missing or
+says anything but `manual`.
+
+Why it adds no decision: in `manual` every gate is the owner's, so every `status:ready`
+there is the owner's own Ready on that record. The proposal asked for a second go-ahead on
+a record the owner had already readied.
+
+What it does not change:
+
+- The Merge gate. A marked repository stays `manual`: its approval mode, its variables and
+  its required checks are untouched, the started thread stops at the Merge gate and arms no
+  auto-merge, and the check's message to the coordinator says so.
+- "Free to start", the order, the limit of two threads at work in total, and the one write.
+  Sections 2 to 4 and 7 of the instruction text are the same as before #214.
+- Task start in the started thread. It still refuses a record without `status:ready`, a
+  record meant for another assistant, and one already worked elsewhere.
+- The other repositories. Only `AhmedAlhanaei/murbeh` is marked. `AhmedAlhanaei/Media-Studio`
+  and `AhmedAlhanaei/gachabot` are not: the owner has not named them, and a mark is added
+  only by a pull request on the owner's own message naming the repository.
+
+No effect yet: murbeh's setting stays `off`. It moves to `report-only` and then `live`
+under #160, after its dry run. The sentence of murbeh's own page by which the Planner
+proposes the thread in `manual` is changed by a record of that repository, not here.
+
+Limits:
+
+- That a Ready in a `manual` repository is the owner's is trust only. Sessions write
+  through the owner's login, so the issue timeline cannot tell a label the owner applied
+  from one a session applied on his message; the Ready comment names the message.
+- The mark is one cell of a file. Nothing in GitHub stops a pull request that marks another
+  repository; the review of that pull request and the owner's merge are where it shows.
+
+Still `not shown` when this section was written: the scheduled task carrying this text and
+passing section 0 on a fired run (the task is not yet pointed at the check thread, as the
+section above says), and a thread started in murbeh without a proposal (#160). Their
+evidence is added here when it exists.
 
 ## Not decided here
 
