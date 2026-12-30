@@ -38,9 +38,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Download the TLA+ tools
-        run: curl -fsSL -o "$RUNNER_TEMP/tla2tools.jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
       - name: Check the checksum of the TLA+ tools
-        run: cd "$RUNNER_TEMP" && sha256sum -c "$GITHUB_WORKSPACE/specs/tla2tools.sha256"
+        run: cd specs && sha256sum -c tla2tools.sha256
       - name: Check the TLA+ models
-        run: TLA_JAR="$RUNNER_TEMP/tla2tools.jar" specs/check.sh
+        run: TLA_JAR=specs/tla2tools.jar specs/check.sh

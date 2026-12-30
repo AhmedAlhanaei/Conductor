@@ -295,7 +295,7 @@ Run from the repository root on the exact head before any pull request or comple
 | Whitespace and conflict markers | `git diff --check`, `.` | no output, exit 0 |
 | Workflow lint | `actionlint`, `.` (actionlint 1.7.7, as `verify` installs it) | no output, exit 0 |
 | `linked-task` checker tests | `python3 -m unittest discover -s tests -p 'test_*.py'`, `.` | `OK`, exit 0 |
-| TLA+ models | `specs/check.sh`, `.` (Java 21; `TLA_JAR` names `tla2tools.jar` v1.8.0, as `verify` downloads it) | one `ok` line per config, exit 0 |
+| TLA+ models | `TLA_JAR=specs/tla2tools.jar specs/check.sh`, `.` (Java 21; the jar is committed, as `verify` uses it) | one `ok` line per config, exit 0 |
 
 A project created from this template replaces these rows with its own commands and keeps the
 cost defaults listed in the `ci.yml` header; `verify` in `.github/workflows/ci.yml` runs the
