@@ -5,7 +5,9 @@
   by the owner's "yes to all.", 2026-11-28 16:45 UTC in the claude.ai project chat, to the
   eight decisions of #157 round 1 as the Planner listed them there at 16:43 UTC; "ready 157"
   at 16:47 UTC; both recorded in comments on #157
-- Amended by: the section "Live on Conductor (#183)" below, which changes no decision
+- Amended by: the section "Live on Conductor (#183)" below, which changes no decision; the
+  section "The check thread (#212)" below, which changes decision 1 in one point: the
+  scheduled task fires into one standing project thread, not into the project coordinator
 - Date: 2026-11-28
 - Deciders: repository owner
 - Task record: #158 (slice 1 of #157, the top-level record)
@@ -231,6 +233,80 @@ and tells the owner.
 Still `not shown` when this section was written, since each needs the switch merged: the
 first record started without a message from the owner, a quiet run, a run with two threads
 at work, and the pause. Their evidence is added here when it exists.
+
+## The check thread (#212)
+
+The owner's message of 2026-12-30 06:39 UTC, spoken on a voice call in another claude.ai
+chat and relayed into the claude.ai project "Conductor": "Okay, for 212, go ahead with the.
+I will check using one standing thread." It answered the question the Implementer of #212
+had put to the owner earlier the same morning with three candidates: (a) the scheduled task
+fires into a standing project thread that has GitHub access, does the reading, and asks the
+coordinator to start the thread; (b) the coordinator starts a short reading thread on each
+run; (c) the coordinator's session is given GitHub access. The Planner and the Implementer
+read the message as (a). The words were transcribed from speech.
+
+What this changes in decision 1: "One claude.ai scheduled task fires into the project
+coordinator" becomes "one claude.ai scheduled task fires into the check thread, one standing
+thread of the project". The rest of decision 1 stands: no GitHub Action, no webhook, no new
+App or token. "Free to start", the order, the limit of two threads at work and the one
+write do not change. The correction of #183, by which the started thread assigned its own
+issue, is replaced: the check thread assigns and reads the assignee back in the same run.
+
+How the work is divided:
+
+| Step | Who | Why |
+| --- | --- | --- |
+| Section 0, the searches, the reads, the order and the count | the check thread | it has the project's GitHub access; the coordinator's session reads without a credential |
+| Starting the Implementer thread, proposing one in a `manual` repository, posting a report in the project chat | the project coordinator (the Planner), on one message from the check thread | only the coordinator can start a thread or post in the project chat |
+| The assignment of the issue | the check thread, for the Planner | the Planner's move from Ready to Implement, delegated as the page allows for a bounded piece; the coordinator cannot write to GitHub |
+
+The check thread holds no role of its own and decides nothing the text does not state. A
+quiet run sends no message, so the coordinator is no longer woken every hour.
+
+What the Implementer of #212 showed from a project thread on 2026-12-30, from 06:36
+UTC, by hand and not by a fired run:
+
+| Step | Result |
+| --- | --- |
+| Section 0 | the file on `main` fetched through the API and compared byte for byte with a checkout: equal. The task's stored prompt is readable from a thread through the task listing |
+| Searches and reads on this repository | both searches answered with `advanced_search=true`; all nine Ready records read, none "could not be read" |
+| A private covered repository | each of the three answered both searches (counts only: 6 of 7, 1 of 1 and 0 of 2 Ready records). All three stay `off`; the first `report-only` setting is #160's |
+| The assignment | made on #212 by the thread at 06:36 UTC and read back |
+| Rate limit | 5,000 requests an hour with the thread's access, 36 used by the whole reading |
+
+The other two routes: (b) was not run; it costs a coordinator turn and a new thread every
+hour, so a quiet run would not be silent. (c): no setting that gives the coordinator's
+session GitHub access is known, `unknown` beyond that.
+
+Cost of a run in Claude usage: one turn of the check thread, about ten GitHub requests
+while only this repository is searched, and nothing else on a quiet run. No tool available
+to a thread reports the tokens of a run, so the figure is `unknown`; it is less than before
+#212 by the coordinator's hourly turn. GitHub Actions minutes: zero.
+
+Limits that come with the route:
+
+- The check thread is one place of failure. If it is resolved, archived or loses its GitHub
+  access, the task fires into nothing or every read fails; a read that fails holds its
+  record back, so the failure starts nothing. The task listing shows a failed delivery.
+- A thread's GitHub access is fixed when it starts. A repository added to the check later
+  needs a check thread started after the project had it.
+- The check thread asks and assigns in one run without waiting for the coordinator. If the
+  coordinator does not start the thread, the record is assigned with nobody working it; the
+  text makes the coordinator's refusal a stop condition, and a silent miss shows only as an
+  assigned record without a pull request.
+- Like every limit of this check, the division of work is trust only.
+
+After the merge, in this order: the Planner names the check thread (a standing thread of the
+project that has all four repositories), the scheduled task is pointed at it with the
+merged text as its prompt, and the first fired run is compared with a hand reading. Until
+then the task fires into the coordinator with the earlier text, section 0 fails and nothing
+starts.
+
+Still `not shown` when this section was written, since each needs the task pointed at the
+check thread: a fired run that reads every Ready record and passes section 0 word for word,
+a fired run on a private repository in `report-only`, an assignment made by the check
+thread on a record it asked for and seen in the next run's search, and a quiet run that
+wakes nobody. Their evidence is added here when it exists.
 
 ## Not decided here
 
