@@ -1,9 +1,11 @@
 # ADR 0013: A scheduled check starts the thread of a Ready record that is free to start
 
-- Status: Accepted, not yet in force (the owner's "yes to all.", 2026-11-28 16:45 UTC in the
-  claude.ai project chat, to the eight decisions of #157 round 1 as the Planner listed them
-  there at 16:43 UTC; "ready 157" at 16:47 UTC; both recorded in comments on #157). Nothing
-  is switched on by this record: no scheduled task exists until #159
+- Status: Accepted, in force for `AhmedAlhanaei/Conductor` from the merge of the pull request
+  of #183 that sets it `live`; not in force for the other three repositories (#160). Accepted
+  by the owner's "yes to all.", 2026-11-28 16:45 UTC in the claude.ai project chat, to the
+  eight decisions of #157 round 1 as the Planner listed them there at 16:43 UTC; "ready 157"
+  at 16:47 UTC; both recorded in comments on #157
+- Amended by: the section "Live on Conductor (#183)" below, which changes no decision
 - Date: 2026-11-28
 - Deciders: repository owner
 - Task record: #158 (slice 1 of #157, the top-level record)
@@ -165,6 +167,70 @@ in prose. Both were corrected on the records (label, then the owner's step), not
 By the owner's "Yes" of 2026-12-05 20:05 UTC, #159 ends here, with Conductor still
 `report-only`; the switch to `live`, the scheduled task and its live evidence are a further
 sub-issue of #157.
+
+## Live on Conductor (#183)
+
+The owner's message of 2026-12-25 09:09 UTC, relayed into the claude.ai project "Conductor":
+"I want claude to pick ready issues automatically". The Implementer of #183 read it as the
+go-ahead for the switch the report-only runs were waiting for. No decision above changes:
+the six conditions of "Free to start", the order, the limit of two threads at work and the
+one write stay as they are.
+
+The scheduled task, read from its listing on 2026-12-25 09:15 UTC:
+
+| Fact | Value |
+| --- | --- |
+| Name | "Auto-start check" |
+| Created | 2026-12-20 02:25 UTC, by a project thread on the owner's request |
+| Schedule | minute 25 of every hour |
+| Fires into | the project coordinator's session (shown: the listing names that session as the target, and the coordinator relays the reports) |
+| Prompt | equal to the "Instruction text" section on `main` at `109cfdb`, read side by side by the Implementer of #183. The runs themselves only spot-checked section 0 (the file fetched, key lines found), not word for word |
+| Last run before this record | 2026-12-25 08:25 UTC, delivered |
+| Can be paused | `not shown`: the task has an enabled state, and no pause has been tried; criterion 7 of #183 |
+
+Report-only runs fired by the task, 2026-12-20 to 2026-12-25: nothing started, nothing
+assigned. The last report, from the run of 2026-12-25 07:25 UTC, as the coordinator gave
+it: #183 would start; #210 and #208 held back by their open pull requests #211 and #209;
+#178, #167, #157 and #146 parents; #136 agent label; #164 "could not be read". The run of
+08:25 UTC was silent, nothing having changed. A hand reading of the same issues at 09:20
+UTC agrees on every record but #164, which it could read:
+
+| Record | Verdict |
+| --- | --- |
+| #210 | open pull request #211 |
+| #208 | open pull request #209 |
+| #183 | would start |
+| #164 | waits, behind #183 |
+| #178, #167, #157, #146 | parent |
+| #136 | agent label |
+
+Threads at work by the count of section 4: none. #208 and #210 were worked by threads that
+did not assign their record, the gap #159 already named; both have an open pull request, so
+neither is counted or started twice.
+
+Two limits of the coordinator's session showed in those runs, and criterion 2 of #183 is
+met only with them named:
+
+- It reads GitHub without a credential. On this public repository the per-issue reads ran
+  into the rate limit, so a record was reported "could not be read" and held-back reasons
+  were carried over from the report before. A record that cannot be read is held back, so
+  the failure starts nothing. A private repository cannot be read this way at all, which
+  #160 has to solve before any of the other three is switched on.
+- It cannot write to GitHub, so it cannot make the one write the check has. The correction
+  this forces in the instruction text: where the Planner's session cannot write, it asks the
+  thread it started to assign the issue to the owner's login for it, reads the assignee
+  back on the next run, and does not start that record again; an unassigned started record
+  is a stop condition. The assignment stays the Planner's move, delegated as the page allows
+  for a bounded piece; #183 itself was assigned this way on 2026-12-25.
+
+What the switch changes besides that correction: one cell of the table in the instruction file, `report-only` to
+`live`, and the Status paragraph above it. After the merge the Planner replaces the task's
+prompt with the merged text; until then section 0 fails on each run, which starts nothing
+and tells the owner.
+
+Still `not shown` when this section was written, since each needs the switch merged: the
+first record started without a message from the owner, a quiet run, a run with two threads
+at work, and the pause. Their evidence is added here when it exists.
 
 ## Not decided here
 

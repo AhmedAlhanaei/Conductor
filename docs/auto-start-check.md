@@ -7,10 +7,10 @@ word, and fires every hour into the project coordinator (the Planner). A change 
 to the list of repositories or to a setting is a pull request to this file; the Planner then
 replaces the task's prompt with the merged text.
 
-Status, 2026-12-05: no scheduled task exists yet. The dry run of #159 was four runs by hand
-(evidence in ADR 0013). The project coordinator could schedule only one-shot messages on
-2026-11-28, so the owner creates the hourly task in the claude.ai project, named
-"Auto-start check", with the text below as its prompt, when Conductor is switched to `live`.
+Status, 2026-12-25: the scheduled task "Auto-start check" exists since 2026-12-20 and fires
+at minute 25 of every hour into the project coordinator. `AhmedAlhanaei/Conductor` is `live`
+(#183, on the owner's message of 2026-12-25 09:09 UTC); the other three repositories are
+`off` until #160. Evidence is in ADR 0013.
 
 ## Instruction text
 
@@ -30,7 +30,7 @@ differ, and end the run.
 
 | Repository | Setting | Backlog issue |
 | --- | --- | --- |
-| `AhmedAlhanaei/Conductor` | `report-only` | #66 |
+| `AhmedAlhanaei/Conductor` | `live` | #66 |
 | `AhmedAlhanaei/gachabot` | `off` | `unknown` |
 | `AhmedAlhanaei/Media-Studio` | `off` | `unknown` |
 | `AhmedAlhanaei/murbeh` | `off` | `unknown` |
@@ -104,7 +104,10 @@ Only for a candidate in a `live` repository:
 2. If the approval mode line says `auto`: start one Implementer thread for the record, with
    the record's number and repository and the instruction to follow the page's Task start
    and Task finish. Then assign the issue. The assignment is the only write this check makes
-   on GitHub.
+   on GitHub. Where your session cannot write to GitHub, ask the thread you started to
+   assign the issue to the owner's login for you before anything else, and read the
+   assignee back on the next run: a record you started that is still unassigned is not
+   started again, and is a stop condition.
 3. If the mode is `manual`, or the line is missing or says anything else (`unknown`): start
    nothing and assign nothing. Propose the thread to the owner in the project chat and wait
    for the owner's answer. Propose a record once: do not repeat a proposal that is still
@@ -135,6 +138,7 @@ Stop the run, start nothing more, and tell the owner when:
 - a record was started, or would be, that this text holds back;
 - a third thread would be started;
 - the run would need a write beyond the assignment;
+- a record this check started has no assignee on the next run;
 - a covered repository that is not `off` lacks the `status:ready` label, or the search
   rejects or ignores `-is:blocked` there;
 - the scheduled task cannot be paused, or fired somewhere other than the coordinator;
